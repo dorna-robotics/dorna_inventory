@@ -28,8 +28,8 @@ npm run release -- minor   # 0.1.1 -> 0.2.0
 ## One-time setup
 
 1. **Database.** In the [Firebase console for jude-notes](https://console.firebase.google.com/project/jude-notes/firestore), choose **Create database**, Standard edition, a US location, production mode. In its **Rules** tab, replace everything with [`firebase/firestore.rules`](firebase/firestore.rules) and **Publish**. This is separate from the calendar's Realtime Database. To use another project later, change `src/config.ts`.
-2. **Website.** In this repo, **Settings → Pages → Source: GitHub Actions**. (On GitHub's free plan the repo has to be public.) Then **Actions → Publish → Run workflow**.
-3. **Address.** At Namecheap, add a CNAME record for `developmenttest.online`: host `inventory`, value `dorna-robotics.github.io`. Then enter `inventory.developmenttest.online` under Settings → Pages → Custom domain, and tick **Enforce HTTPS** once it's offered. The camera only works over HTTPS.
+2. **Website.** In this repo, **Settings → Pages → Source: GitHub Actions**. (A private repo needs GitHub Pro or Team for this.) Then **Actions → Publish → Run workflow**.
+3. **Address.** At Namecheap, add a CNAME record for `developmenttest.online`: host `inventory`, value `judel12.github.io`. Then enter `inventory.developmenttest.online` under Settings → Pages → Custom domain, and tick **Enforce HTTPS** once it's offered. The camera only works over HTTPS.
 
 ## Work on it
 
