@@ -1,0 +1,54 @@
+rules_version = '2';
+// Paste into Firebase console -> Firestore -> Rules, then Publish.
+// The app has no passwords, so anyone who has its address can read and edit. These rules make sure
+// nobody can erase anything: records can't be deleted (the app only marks them deleted, and they can
+// be restored) and history can't be rewritten.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function text(d, k, n) { return !(k in d) || (d[k] is string && d[k].size() <= n); }
+    function mark(d, k) { return !(k in d) || d[k] == null || (d[k] is map && d[k].by is string && d[k].by.size() <= 60 && d[k].at is number && d[k].size() <= 3 && text(d[k], 'note', 500)); }
+
+    match /items/{id} {
+      allow read;
+      allow create, update: if id.size() <= 40
+        && request.resource.data.keys().hasOnly(['name','binId','tracked','qty','min','links','notes','request','ordered','deleted','created'])
+        && request.resource.data.keys().hasAll(['name','binId','tracked','qty','deleted'])
+        && request.resource.data.name.size() > 0
+        && text(request.resource.data, 'name', 200) && text(request.resource.data, 'binId', 300) && text(request.resource.data, 'notes', 5000)
+        && request.resource.data.tracked is bool && request.resource.data.deleted is bool
+        && request.resource.data.qty is number
+        && (request.resource.data.min == null || request.resource.data.min is number)
+        && request.resource.data.links is list && request.resource.data.links.size() <= 20
+        && mark(request.resource.data, 'request') && mark(request.resource.data, 'ordered');
+    }
+    match /bins/{id} {
+      allow read;
+      allow create, update: if id.size() <= 300
+        && request.resource.data.keys().hasOnly(['code','name','location','off','deleted','created'])
+        && request.resource.data.keys().hasAll(['code','deleted'])
+        && request.resource.data.code.size() > 0
+        && text(request.resource.data, 'code', 80) && text(request.resource.data, 'name', 200) && text(request.resource.data, 'location', 200)
+        && request.resource.data.deleted is bool
+        && (resource == null || request.resource.data.code == resource.data.code)
+        && mark(request.resource.data, 'off');
+    }
+    match /people/{id} {
+      allow read;
+      allow create, update: if id.size() <= 60 && request.resource.data.keys().hasOnly(['name']) && request.resource.data.name.size() > 0 && text(request.resource.data, 'name', 60);
+    }
+    match /log/{id} {
+      allow read;
+      allow create: if id.size() <= 40
+        && request.resource.data.keys().hasOnly(['t','by','itemId','binId','name','text'])
+        && request.resource.data.t is number && request.resource.data.by.size() > 0
+        && text(request.resource.data, 'by', 60) && text(request.resource.data, 'itemId', 40) && text(request.resource.data, 'binId', 300)
+        && text(request.resource.data, 'name', 200) && text(request.resource.data, 'text', 1500);
+    }
+    match /meta/counter {
+      allow read;
+      // Only ever counts up, so a barcode number is never handed out twice.
+      allow create: if request.resource.data.keys().hasOnly(['next']) && request.resource.data.next is int;
+      allow update: if request.resource.data.keys().hasOnly(['next']) && request.resource.data.next is int && request.resource.data.next >= resource.data.next && request.resource.data.next <= resource.data.next + 1000;
+    }
+  }
+}

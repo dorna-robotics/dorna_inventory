@@ -1,0 +1,78 @@
+import { CloudOff, Package, RefreshCw, ScanLine } from 'lucide-react'
+import { lazy, Suspense, useState } from 'react'
+import { AllChanges, Inventory, ItemForm } from './components/Inventory'
+import { BinPage, Scan } from './components/Scan'
+import { Dialog } from './components/ui'
+import { needsOrder } from './lib/core'
+import { useRoute } from './lib/route'
+import { cleanName, useStore } from './lib/store'
+import { installUpdate, useUpdateReady } from './lib/updates'
+
+declare const __VERSION__: string
+const Bins = lazy(() => import('./components/Labels').then((m) => ({ default: m.Bins })))
+const Labels = lazy(() => import('./components/Labels').then((m) => ({ default: m.Labels })))
+
+export default function App() {
+  const { me, items, synced, online, ready, problem } = useStore()
+  const r = useRoute()
+  const update = useUpdateReady()
+  const [updating, setUpdating] = useState(false)
+  const [who, setWho] = useState(false)
+  if (!me) return <div className="welcome"><img src="icons/icon-192.png" alt="" /><h1>Dorna Inventory</h1><WhoForm /></div>
+
+  const inScan = r.page === 'scan' || r.page === 'bin'
+  const toOrder = items.filter((i) => !i.deleted && needsOrder(i)).length
+  const item = items.find((i) => i.id === r.arg)
+  const loading = <p className="page muted">Loading…</p>
+  return (
+    <div className="app">
+      <header className="top">
+        <a className="brand" href="#/scan"><img src="icons/icon-192.png" alt="" /><span><b>DORNA</b> INVENTORY</span></a>
+        <div className="right">
+          {!online && <span className="offline"><CloudOff /> Offline</span>}
+          {update && <button className="btn primary update" disabled={updating} onClick={() => { setUpdating(true); void installUpdate() }}><RefreshCw /> {updating ? 'Updating…' : 'Update'}</button>}
+          <button className="me" onClick={() => setWho(true)} aria-label={`Signed in as ${me}. Change`}>{me}</button>
+        </div>
+      </header>
+      <nav className="tabs">
+        <a href="#/scan" aria-current={inScan ? 'page' : undefined}><ScanLine /> Scan</a>
+        <a href="#/inventory" aria-current={inScan ? undefined : 'page'}><Package /> Inventory{toOrder > 0 && <span className="badge" aria-label={`${toOrder} to order`}>{toOrder}</span>}</a>
+      </nav>
+      <main key={r.page === 'item' ? 'inventory' : r.page}>
+        {!synced && <p className="testmode"><b>Test mode.</b> Changes stay on this device.</p>}
+        {problem && <p className="testmode" role="alert"><b>Can’t reach the shared inventory</b> ({problem}). Changes made now are kept on this device and sent when it’s back.</p>}
+        <Suspense fallback={loading}>
+          {r.page === 'scan' ? <Scan />
+            : r.page === 'bin' ? <BinPage key={r.arg} code={r.arg} />
+            : r.page === 'new' ? (ready ? <ItemForm startBin={r.params.get('bin') ?? undefined} /> : loading)
+            : r.page === 'edit' ? (item ? <ItemForm key={item.id} item={item} /> : loading)
+            : r.page === 'bins' ? <Bins />
+            : r.page === 'labels' ? <Labels ids={(r.params.get('bins') ?? '').split(',').filter(Boolean)} />
+            : r.page === 'history' ? <AllChanges />
+            : <Inventory openId={r.page === 'item' ? r.arg : undefined} />}
+        </Suspense>
+      </main>
+      {who && <Dialog title="Who’s using this device?" onClose={() => setWho(false)}><WhoForm onDone={() => setWho(false)} /><p className="muted">Version {__VERSION__}</p></Dialog>}
+    </div>
+  )
+}
+
+function WhoForm({ onDone }: { onDone?(): void }) {
+  const { me, people, setMe } = useStore()
+  const [name, setName] = useState('')
+  const pick = (n: string) => {
+    if (!cleanName(n)) return
+    // "jude" and "Jude" are the same person.
+    setMe(people.find((p) => p.name.toLowerCase() === cleanName(n).toLowerCase())?.name ?? n)
+    onDone?.()
+  }
+  const others = people.filter((p) => p.name !== me)
+  return (
+    <form className="who" onSubmit={(e) => { e.preventDefault(); pick(name) }}>
+      {others.length > 0 && <div className="people">{others.map((p) => <button type="button" key={p.id} className="btn" onClick={() => pick(p.name)}>{p.name}</button>)}</div>}
+      <label className="field">{me ? 'Someone else' : others.length ? 'Not listed? Type your name' : 'Your name'}<input value={name} maxLength={60} autoComplete="given-name" onChange={(e) => setName(e.target.value)} /></label>
+      <button className="btn primary" disabled={!cleanName(name)}>{me ? 'Switch' : 'Start'}</button>
+      {!me && <p className="muted">No password. Your name goes next to the changes you make, and this device remembers it.</p>}
+    </form>
+  )
+}

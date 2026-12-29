@@ -1,0 +1,52 @@
+# Dorna Inventory
+
+What we have, where it is, and what to order. It runs in the browser on phones and computers at
+https://inventory.developmenttest.online, and stays in sync between them.
+
+- **Scan:** point a phone at a bin's label (or type its code, or use a USB scanner) to see everything in the bin. Change counts with − / + or by typing, request more, add items, or take the bin off the shelf.
+- **Inventory:** search with recommendations, and filter by need to order, on order or off shelf. Items show count, location, bin, buying links, notes and, under "Who changed this", their history.
+- **Ordering:** an item is flagged by itself when its count reaches its order point, or when someone taps **Request more**. Then **Mark ordered**, then **It arrived**.
+- **Labels:** Inventory → **Bins and labels**. Barcodes or QR codes, on Avery 5160 / 5163 sheets or a label printer. Print blank bins in bulk, stick them on, and scan each one to fill it in.
+- **Names, no passwords:** each device asks for a name once.
+
+**Put it on a phone:** open the site, then Android Chrome **⋮ → Add to Home screen**, or iPhone Safari **Share → Add to Home Screen**.
+
+## Who can get in
+
+Anyone who has the address can see and edit the inventory: there is no password. The database rules stop
+anyone from erasing records or history, so a mistake can be found and put back. Search engines are asked not to list the site.
+
+## Release an update
+
+Every push to `main` is tested, built and published by GitHub. Open copies then show a yellow **Update** button.
+
+```bash
+npm run release            # 0.1.0 -> 0.1.1, tests, pushes
+npm run release -- minor   # 0.1.1 -> 0.2.0
+```
+
+## One-time setup
+
+1. **Database.** In the [Firebase console for jude-notes](https://console.firebase.google.com/project/jude-notes/firestore), choose **Create database**, Standard edition, a US location, production mode. In its **Rules** tab, replace everything with [`firebase/firestore.rules`](firebase/firestore.rules) and **Publish**. This is separate from the calendar's Realtime Database. To use another project later, change `src/config.ts`.
+2. **Website.** In this repo, **Settings → Pages → Source: GitHub Actions**. (On GitHub's free plan the repo has to be public.) Then **Actions → Publish → Run workflow**.
+3. **Address.** At Namecheap, add a CNAME record for `developmenttest.online`: host `inventory`, value `dorna-robotics.github.io`. Then enter `inventory.developmenttest.online` under Settings → Pages → Custom domain, and tick **Enforce HTTPS** once it's offered. The camera only works over HTTPS.
+
+## Work on it
+
+Needs [Node.js](https://nodejs.org) 22+.
+
+```bash
+npm install
+npm run dev          # test mode: saves in your browser only, never touches the real inventory
+npm test
+npm run test:rules   # checks the database rules in a local emulator (needs Java)
+```
+
+```
+src/lib/core.ts        ordering rules, search, codes, history wording
+src/lib/store.tsx      every change the app can make
+src/lib/cloud.ts       Firestore: live sync and offline copy
+src/lib/scanner.ts     camera barcode reading
+src/lib/updates.ts     the Update button (with src/sw.js)
+src/components/        Scan, Inventory, Labels
+```
