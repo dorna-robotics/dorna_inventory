@@ -73,7 +73,7 @@ export interface Op {
 export interface Backend {
   /** False in test mode, where nothing leaves this device. */
   synced: boolean
-  subscribe(cb: (s: Snapshot) => void, onError: (message: string) => void): () => void
+  subscribe(cb: (s: Snapshot) => void, onError: (message: string, denied: boolean) => void): () => void
   /** Saves everything together or not at all. Works offline and syncs later. */
   commit(ops: Op[], log: LogEntry[]): Promise<void>
   /** Reserves bin barcodes so two people can never get the same one. Needs a connection. */

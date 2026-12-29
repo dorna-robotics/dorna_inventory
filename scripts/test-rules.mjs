@@ -2,7 +2,7 @@
 const base = 'http://127.0.0.1:8085/v1/projects/demo-dorna/databases/(default)/documents/'
 const val = (v) => v === null ? { nullValue: null } : typeof v === 'string' ? { stringValue: v } : typeof v === 'boolean' ? { booleanValue: v } : typeof v === 'number' ? { integerValue: String(v) } : Array.isArray(v) ? { arrayValue: { values: v.map(val) } } : { mapValue: { fields: fields(v) } }
 const fields = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, val(v)]))
-const send = async (method, path, body) => (await fetch(base + path + (method === 'PATCH' ? '?' + Object.keys(body).map((k) => 'updateMask.fieldPaths=' + k).join('&') : ''), { method, body: body && JSON.stringify({ fields: fields(body) }) })).status
+const send = async (method, path, body) => (await fetch(base + (path.startsWith('/') ? path.slice(1) : 'teams/dorna/' + path) + (method === 'PATCH' ? '?' + Object.keys(body).map((k) => 'updateMask.fieldPaths=' + k).join('&') : ''), { method, body: body && JSON.stringify({ fields: fields(body) }) })).status
 let failed = 0
 const check = async (name, allowed, method, path, body) => {
   const s = await send(method, path, body)
@@ -34,5 +34,13 @@ await check('count up', true, 'PATCH', 'meta/counter', { next: 6 })
 await check('count back down', false, 'PATCH', 'meta/counter', { next: 1 })
 await check('write anywhere else', false, 'PATCH', 'other/x', { a: 1 })
 await check('read the items', true, 'GET', 'items')
+for (const [who, at] of [['a wrong code', '/teams/guess/'], ['no code', '/']]) {
+  await check(`with ${who}: read the items`, false, 'GET', at + 'items')
+  await check(`with ${who}: read the history`, false, 'GET', at + 'log')
+  await check(`with ${who}: add an item`, false, 'PATCH', at + 'items/i9', item)
+  await check(`with ${who}: make a bin`, false, 'PATCH', at + 'bins/B0009', bin)
+  await check(`with ${who}: touch the counter`, false, 'PATCH', at + 'meta/counter', { next: 9 })
+}
+await check('list the teams', false, 'GET', '/teams')
 console.log(failed ? `${failed} failed` : 'All passed')
 process.exit(failed ? 1 : 0)

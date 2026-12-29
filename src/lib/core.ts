@@ -151,6 +151,8 @@ export function suggest(q: string, items: Item[], bins: Map<string, Bin>): Sugge
 export const locations = (bins: Iterable<Bin>): string[] =>
   [...new Set([...bins].filter((b) => !b.deleted && b.location).map((b) => b.location))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
 
+export const personId = (name: string): string => binIdOf(name.toLowerCase()).slice(0, 60)
+
 // ---------- history ----------
 
 export const uid = (): string => Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => (b % 36).toString(36)).join('')

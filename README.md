@@ -7,14 +7,15 @@ https://inventory.developmenttest.online, and stays in sync between them.
 - **Inventory:** search with recommendations, and filter by need to order, on order or off shelf. Items show count, location, bin, buying links, notes and, under "Who changed this", their history.
 - **Ordering:** an item is flagged by itself when its count reaches its order point, or when someone taps **Request more**. Then **Mark ordered**, then **It arrived**.
 - **Labels:** Inventory → **Bins and labels**. Barcodes or QR codes, on Avery 5160 / 5163 sheets or a label printer. Print blank bins in bulk, stick them on, and scan each one to fill it in.
-- **Names, no passwords:** each device asks for a name once.
+- **Names, no passwords:** each device asks for a name and the team code once.
 
 **Put it on a phone:** open the site, then Android Chrome **⋮ → Add to Home screen**, or iPhone Safari **Share → Add to Home Screen**.
 
 ## Who can get in
 
-Anyone who has the address can see and edit the inventory: there is no password. The database rules stop
-anyone from erasing records or history, so a mistake can be found and put back. Search engines are asked not to list the site.
+Anyone with the team code, which is set in [`firebase/firestore.rules`](firebase/firestore.rules). The database checks it,
+and it isn't in the website's code. It's a short word, so treat it as keeping strangers out rather than as strong security.
+The rules also stop anyone from erasing records or history, so a mistake can be found and put back. Search engines are asked not to list the site.
 
 ## Release an update
 

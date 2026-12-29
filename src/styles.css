@@ -4,7 +4,7 @@
 
 /* Colours, type and square-cornered buttons follow dorna.ai */
 :root {
-  --yellow: #fff617; --yellow-dark: #e0d800; --ink: #111; --black: #0a0a0a; --grey: #636363; --line: #e0e0e0; --soft: #f2f2f2; --page: #fafafa; --red: #b3261e;
+  --yellow: #fff617; --yellow-dark: #e0d800; --ink: #111; --black: #000; --grey: #636363; --line: #e0e0e0; --soft: #f2f2f2; --page: #fafafa; --red: #b3261e;
   --h: 100dvh; font: 500 16px/1.45 Satoshi, system-ui, sans-serif; color: var(--ink); background: var(--page); -webkit-text-size-adjust: 100%;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent }
@@ -27,7 +27,7 @@ svg { width: 20px; height: 20px; flex: none }
 .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center }
 .row.end { justify-content: flex-end }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 8px 16px; border: 2px solid var(--ink); border-radius: 4px; background: #fff; font-weight: 700; text-decoration: none; white-space: nowrap }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 8px 16px; border: 2px solid var(--ink); border-radius: 4px; background: #fff; color: var(--ink); font-weight: 700; text-decoration: none; white-space: nowrap }
 .btn:hover { background: var(--soft) }
 .btn.primary { background: var(--yellow); border-color: var(--yellow); box-shadow: inset 0 -3px 0 var(--yellow-dark) }
 .btn.primary:hover { background: #f5ec00 }
@@ -64,6 +64,7 @@ main { overflow-y: auto; min-height: 0; -webkit-overflow-scrolling: touch }
 .welcome > img { width: 132px }
 .who { display: grid; gap: 14px; width: min(100%, 360px) }
 .welcome .muted { color: #bdbdbd }
+.welcome .error { color: #ffb4ab }
 .welcome input { color: var(--ink) }
 .welcome :focus-visible { outline-color: #fff }
 .people { display: flex; flex-wrap: wrap; gap: 8px; color: var(--ink) }

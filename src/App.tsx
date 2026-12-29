@@ -13,12 +13,12 @@ const Bins = lazy(() => import('./components/Labels').then((m) => ({ default: m.
 const Labels = lazy(() => import('./components/Labels').then((m) => ({ default: m.Labels })))
 
 export default function App() {
-  const { me, items, synced, online, ready, problem } = useStore()
+  const { me, joined, items, synced, online, ready, problem } = useStore()
   const r = useRoute()
   const update = useUpdateReady()
   const [updating, setUpdating] = useState(false)
   const [who, setWho] = useState(false)
-  if (!me) return <div className="welcome"><img src="icons/icon-192.png" alt="" /><h1>Dorna Inventory</h1><WhoForm /></div>
+  if (!me || !joined) return <div className="welcome"><img src="icons/icon-192.png" alt="" /><h1>Dorna Inventory</h1><WhoForm /></div>
 
   const inScan = r.page === 'scan' || r.page === 'bin'
   const toOrder = items.filter((i) => !i.deleted && needsOrder(i)).length
@@ -58,8 +58,19 @@ export default function App() {
 }
 
 function WhoForm({ onDone }: { onDone?(): void }) {
-  const { me, people, setMe } = useStore()
-  const [name, setName] = useState('')
+  const { me, people, setMe, joined, join } = useStore()
+  const [name, setName] = useState(joined ? '' : me)
+  const [code, setCode] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const enter = async () => {
+    setBusy(true)
+    setError('')
+    await join(name, code).catch((e) => {
+      setError((e as Error).message)
+      setBusy(false)
+    })
+  }
   const pick = (n: string) => {
     if (!cleanName(n)) return
     // "jude" and "Jude" are the same person.
@@ -68,11 +79,13 @@ function WhoForm({ onDone }: { onDone?(): void }) {
   }
   const others = people.filter((p) => p.name !== me)
   return (
-    <form className="who" onSubmit={(e) => { e.preventDefault(); pick(name) }}>
+    <form className="who" onSubmit={(e) => { e.preventDefault(); if (joined) pick(name); else void enter() }}>
       {others.length > 0 && <div className="people">{others.map((p) => <button type="button" key={p.id} className="btn" onClick={() => pick(p.name)}>{p.name}</button>)}</div>}
-      <label className="field">{me ? 'Someone else' : others.length ? 'Not listed? Type your name' : 'Your name'}<input value={name} maxLength={60} autoComplete="given-name" onChange={(e) => setName(e.target.value)} /></label>
-      <button className="btn primary" disabled={!cleanName(name)}>{me ? 'Switch' : 'Start'}</button>
-      {!me && <p className="muted">No password. Your name goes next to the changes you make, and this device remembers it.</p>}
+      <label className="field">{!joined ? 'Your name' : me ? 'Someone else' : others.length ? 'Not listed? Type your name' : 'Your name'}<input value={name} maxLength={60} autoComplete="given-name" onChange={(e) => setName(e.target.value)} /></label>
+      {!joined && <label className="field">Team code<input value={code} maxLength={60} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => setCode(e.target.value)} /></label>}
+      {error && <p className="error" role="alert">{error}</p>}
+      <button className="btn primary" disabled={busy || !cleanName(name) || (!joined && !code.trim())}>{!joined ? (busy ? 'Checking…' : 'Start') : me ? 'Switch' : 'Start'}</button>
+      {(!me || !joined) && <p className="muted">Your name goes next to the changes you make. This device remembers it, so you only do this once.</p>}
     </form>
   )
 }

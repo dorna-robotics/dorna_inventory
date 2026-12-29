@@ -1,10 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { cloudBackend, useCloud } from './cloud'
-import { binIdOf, countChange, entry, uid } from './core'
+import { checkCode, cleanCode, cloudBackend, useCloud } from './cloud'
+import { countChange, entry, personId, uid } from './core'
 import { localBackend } from './local'
 import type { Backend, Bin, Item, LogEntry, Op, Person } from './types'
 
-const backend: Backend = useCloud ? cloudBackend() : localBackend()
+/** Nothing is loaded until this device has a team code. */
+const noBackend: Backend = { synced: true, subscribe: () => () => undefined, commit: async () => undefined, createBins: async () => [], history: () => () => undefined }
+const local = useCloud ? null : localBackend()
 
 const fullItem = (i: Partial<Item> & { id: string }): Item => ({ name: '?', binId: '', tracked: false, qty: 0, min: null, links: [], notes: '', request: null, ordered: null, deleted: false, created: 0, ...i })
 const fullBin = (b: Partial<Bin> & { id: string }): Bin => ({ code: b.id, name: '', location: '', off: null, deleted: false, created: 0, ...b })
@@ -38,6 +40,9 @@ interface Store extends Actions {
   people: Person[]
   me: string
   setMe(name: string): void
+  /** False until this device has given the team code. */
+  joined: boolean
+  join(name: string, code: string): Promise<void>
   toast(message: string): void
   history: Backend['history']
 }
@@ -50,6 +55,8 @@ export const cleanName = (s: string): string => s.trim().replace(/\s+/g, ' ').sl
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<{ items: Item[]; bins: Map<string, Bin>; people: Person[]; ready: boolean }>({ items: [], bins: new Map(), people: [], ready: false })
   const [me, saveMe] = useState(() => localStorage.getItem('dorna-name') ?? '')
+  const [code, setCode] = useState(() => localStorage.getItem('dorna-code') ?? '')
+  const backend = useMemo(() => local ?? (code ? cloudBackend(code) : noBackend), [code])
   const [online, setOnline] = useState(navigator.onLine)
   const [message, setMessage] = useState('')
   const [problem, setProblem] = useState('')
@@ -64,15 +71,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     () =>
       backend.subscribe(
         (s) => setData({ ready: s.ready, items: s.items.map(fullItem), bins: new Map(s.bins.map((b) => [b.id, fullBin(b)])), people: [...s.people].sort((a, b) => a.name.localeCompare(b.name)) }),
-        setProblem
+        (message, denied) => {
+          if (!denied) return setProblem(message)
+          // The team code was changed: ask for the new one.
+          localStorage.removeItem('dorna-code')
+          setCode('')
+        }
       ),
-    []
+    [backend]
   )
   useEffect(() => {
-    if (data.ready) return setProblem('')
+    if (data.ready || backend === noBackend) return setProblem('')
     const t = setTimeout(() => setProblem((p) => p || 'no answer from the server'), 10000)
     return () => clearTimeout(t)
-  }, [data.ready])
+  }, [data.ready, backend])
   useEffect(() => {
     const f = () => setOnline(navigator.onLine)
     addEventListener('online', f)
@@ -131,17 +143,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       createBins: (want, v) => backend.createBins(want, v, (made) => entry(me, made.length === 1 ? 'made this bin' : `made ${made.length} bins, ${made[0].code} to ${made[made.length - 1].code}`, { bin: made[0] }))
     }
     return a
-  }, [me, toast])
+  }, [me, toast, backend])
 
   const setMe = useCallback((name: string) => {
     const n = cleanName(name)
     localStorage.setItem('dorna-name', n)
     saveMe(n)
-    if (n) void backend.commit([{ table: 'people', id: binIdOf(n.toLowerCase()).slice(0, 60), set: { name: n } }], []).catch(() => undefined)
+    if (n) void backend.commit([{ table: 'people', id: personId(n), set: { name: n } }], []).catch(() => undefined)
+  }, [backend])
+  const join = useCallback(async (name: string, typed: string) => {
+    const c = cleanCode(typed)
+    const n = await checkCode(c, cleanName(name))
+    localStorage.setItem('dorna-code', c)
+    localStorage.setItem('dorna-name', n)
+    void cloudBackend(c).commit([{ table: 'people', id: personId(n), set: { name: n } }], []).catch(() => undefined)
+    saveMe(n)
+    setCode(c)
   }, [])
 
   return (
-    <Ctx.Provider value={{ ...data, ...actions, synced: backend.synced, problem, online, me, setMe, toast, history: backend.history }}>
+    <Ctx.Provider value={{ ...data, ...actions, synced: backend.synced, problem, online, me, setMe, joined: !!local || !!code, join, toast, history: backend.history }}>
       {children}
       <div className={'toast' + (message ? ' show' : '')} role="status">{message}</div>
     </Ctx.Provider>
