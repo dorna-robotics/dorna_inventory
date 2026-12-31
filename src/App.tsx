@@ -1,10 +1,10 @@
-import { CloudOff, Package, RefreshCw, ScanLine } from 'lucide-react'
+import { ArrowLeft, CloudOff, Package, RefreshCw, ScanLine } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { AllChanges, Inventory, ItemForm } from './components/Inventory'
 import { BinPage, Scan } from './components/Scan'
 import { Dialog } from './components/ui'
 import { needsOrder } from './lib/core'
-import { useRoute } from './lib/route'
+import { back, useRoute } from './lib/route'
 import { cleanName, useStore } from './lib/store'
 import { installUpdate, useUpdateReady } from './lib/updates'
 
@@ -23,6 +23,8 @@ export default function App() {
   const inScan = r.page === 'scan' || r.page === 'bin'
   const toOrder = items.filter((i) => !i.deleted && needsOrder(i)).length
   const item = items.find((i) => i.id === r.arg)
+  // Where Back goes when there's no earlier page.
+  const parent = ({ bin: 'scan', labels: 'bins', scan: '', inventory: '' } as Record<string, string>)[r.page] ?? 'inventory'
   const loading = <p className="page muted">Loading…</p>
   return (
     <div className="app">
@@ -41,6 +43,7 @@ export default function App() {
       <main key={r.page === 'item' ? 'inventory' : r.page}>
         {!synced && <p className="testmode"><b>Test mode.</b> Changes stay on this device.</p>}
         {problem && <p className="testmode" role="alert"><b>Can’t reach the shared inventory</b> ({problem}). Changes made now are kept on this device and sent when it’s back.</p>}
+        {parent && <div className={`backbar on-${r.page}`}><button className="btn" onClick={() => back(parent)}><ArrowLeft /> Back</button></div>}
         <Suspense fallback={loading}>
           {r.page === 'scan' ? <Scan />
             : r.page === 'bin' ? <BinPage key={r.arg} code={r.arg} />

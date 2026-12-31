@@ -1,7 +1,7 @@
 import { ExternalLink, History as HistoryIcon, MapPin, Plus, Printer, Search, Tags, X } from 'lucide-react'
 import { useState } from 'react'
 import { ago, cleanUrl, linkLabel, listItems, needsOrder, suggest, type Filter } from '../lib/core'
-import { binPath, go } from '../lib/route'
+import { back, binPath, go } from '../lib/route'
 import { useStore, type ItemEdit } from '../lib/store'
 import type { Item, Link } from '../lib/types'
 import { LocationField } from './Scan'
@@ -164,7 +164,7 @@ export function ItemForm({ item, startBin }: { item?: Item; startBin?: string })
       const id = item?.id ?? addItem(v)
       if (!item && startBin) go(binPath(b.code), true)
       else go(`item/${id}`, true)
-      toast(item ? 'Saved.' : bin ? `Added to ${b.code}.` : `Added in new bin ${b.code}. Print its label when you’re ready.`)
+      toast(item ? 'Saved.' : bin ? `Added to ${b.code}.` : `Added in new bin ${b.code}.`)
     } catch (e) {
       setError((e as Error).message)
       setBusy(false)
@@ -205,7 +205,7 @@ export function ItemForm({ item, startBin }: { item?: Item; startBin?: string })
         </fieldset>
         <label className="field">Other notes<textarea rows={4} value={notes} maxLength={5000} onChange={(e) => setNotes(e.target.value)} placeholder="Part number, sizes, what it’s used for" /></label>
         {error && <p className="error" role="alert">{error}</p>}
-        <div className="row"><button className="btn primary" disabled={busy}>{busy ? 'Saving…' : item ? 'Save' : 'Add item'}</button><button type="button" className="btn" onClick={() => history.back()}>Cancel</button></div>
+        <div className="row"><button className="btn primary" disabled={busy}>{busy ? 'Saving…' : item ? 'Save' : 'Add item'}</button><button type="button" className="btn" onClick={() => back('inventory')}>Cancel</button></div>
       </form>
     </div>
   )

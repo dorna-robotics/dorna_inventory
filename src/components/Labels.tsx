@@ -1,5 +1,5 @@
 import { code128, drawingSVG, qrcode } from 'bwip-js/browser'
-import { MapPin, Printer } from 'lucide-react'
+import { MapPin, Plus, Printer } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { PUBLIC_URL } from '../config'
@@ -7,10 +7,14 @@ import { binPath, go } from '../lib/route'
 import { useStore } from '../lib/store'
 import type { Bin } from '../lib/types'
 
+// Kept while printing, so going back shows the same bins ticked.
+let kept = new Set<string>()
+
 /** Every bin, for picking which labels to print, and for making new ones. */
 export function Bins() {
   const { bins, items, createBins, toast, ready } = useStore()
-  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [picked, setPicked] = useState(kept)
+  kept = picked
   const [count, setCount] = useState('30')
   const [busy, setBusy] = useState(false)
   const all = [...bins.values()].filter((b) => !b.deleted).sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }))
@@ -111,6 +115,7 @@ export function Labels({ ids }: { ids: string[] }) {
           {size.page && <label className="field">Labels already used on sheet<input inputMode="numeric" value={skip} onChange={(e) => setSkip(e.target.value.replace(/\D/g, '').slice(0, 2))} /></label>}
         </div>
         <button className="btn primary big" disabled={!chosen.length} onClick={() => print()}><Printer /> Print</button>
+        <a className="btn" href="#/new"><Plus /> Add another item</a>
         <p className="muted">In the print window, set scale to 100% and margins to none.</p>
       </section>
       <section className={'preview' + (size.page ? '' : ' roll')} aria-label="Preview">{sheets}</section>

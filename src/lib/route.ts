@@ -5,7 +5,27 @@ const sub = (f: () => void) => {
   addEventListener('hashchange', f)
   return () => removeEventListener('hashchange', f)
 }
-export const go = (path: string, replace = false): void => (replace ? location.replace('#/' + path) : void (location.hash = '/' + path))
+
+// Each page remembers how many came before it, so Back knows whether there's one to return to inside the app.
+let step = (history.state as { step?: number } | null)?.step ?? 0
+let replacing = false
+history.replaceState({ step }, '')
+addEventListener('hashchange', () => {
+  const known = (history.state as { step?: number } | null)?.step
+  step = known ?? (replacing ? step : step + 1)
+  replacing = false
+  if (known === undefined) history.replaceState({ step }, '')
+})
+
+export function go(path: string, replace = false): void {
+  if (!replace) location.hash = '/' + path
+  else if (location.hash !== '#/' + path) {
+    replacing = true
+    location.replace('#/' + path)
+  }
+}
+/** The page before this one, or `otherwise` when the app was opened right here (from a scanned QR label, say). */
+export const back = (otherwise: string): void => (step > 0 ? history.back() : go(otherwise, true))
 
 export interface Route {
   page: string

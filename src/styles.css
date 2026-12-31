@@ -56,6 +56,10 @@ main { overflow-y: auto; min-height: 0; -webkit-overflow-scrolling: touch }
 .badge { min-width: 24px; padding: 1px 7px; border-radius: 4px; background: var(--yellow); color: var(--ink); font-size: 14px; text-align: center; box-shadow: 0 0 0 1px var(--ink) }
 .typing .tabs { display: none }
 .testmode { background: var(--ink); color: #fff; padding: 8px 16px; font-size: 14px }
+.backbar { position: sticky; top: 0; z-index: 4; background: var(--page); padding: 8px 16px; border-bottom: 1px solid var(--line) }
+.backbar .btn { min-height: 44px; padding: 4px 14px 4px 10px }
+.backbar + .page { padding-top: 16px }
+.backbar.on-item + .page .detailhead .icon { display: none }
 .page { padding: 20px 16px 40px; max-width: 1240px; margin: 0 auto }
 .page.narrow { max-width: 720px; display: grid; gap: 18px; align-content: start }
 .page.narrow > *, .detail > * { min-width: 0 }
@@ -174,6 +178,11 @@ main { overflow-y: auto; min-height: 0; -webkit-overflow-scrolling: touch }
   .tabs a[aria-current] { color: #fff; background: none }
   main { grid-area: 2 / 1 / 3 / 4 }
   .page { padding: 28px 24px 48px }
+  /* The list is right there beside an open item, with its own close button. */
+  .backbar.on-item { display: none }
+  .backbar.on-item + .page { padding-top: 28px }
+  .backbar.on-item + .page .detailhead .icon { display: inline-grid }
+  .backbar { padding-inline: 24px }
   .chips { margin-inline: 0; padding-inline: 0 }
   .has-open { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: 28px; align-items: start }
   .has-open .list { display: block }
@@ -204,7 +213,7 @@ dialog::backdrop { background: #0009 }
 .dialog { padding: 16px 20px 20px; display: grid; gap: 16px }
 .dialog form { display: grid; gap: 16px; width: 100% }
 .dialog header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-right: -10px }
-.toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 74px); transform: translate(-50%, 16px); max-width: calc(100vw - 32px); width: max-content; background: var(--ink); color: #fff; padding: 12px 18px; border-radius: 4px; font-weight: 700; opacity: 0; pointer-events: none; transition: .18s; z-index: 20; box-shadow: 0 4px 18px #0004 }
+.toast { position: fixed; left: 50%; top: max(6px, env(safe-area-inset-top)); transform: translate(-50%, -16px); max-width: calc(100vw - 32px); width: max-content; background: var(--ink); color: #fff; padding: 12px 18px; border-radius: 4px; font-weight: 700; opacity: 0; pointer-events: none; transition: .18s; z-index: 20; box-shadow: 0 4px 18px #0004 }
 .toast.show { opacity: 1; transform: translate(-50%, 0) }
 
 /* Bins and labels */
@@ -243,6 +252,5 @@ dialog::backdrop { background: #0009 }
   .sheet { break-after: page; break-inside: avoid }
   .sheet:last-child { break-after: auto }
 }
-@media (min-width: 900px) { .toast { bottom: 24px } }
-.typing .toast { bottom: auto; top: 12px }
+@media (min-width: 900px) { .toast { top: auto; bottom: 24px } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important } }
