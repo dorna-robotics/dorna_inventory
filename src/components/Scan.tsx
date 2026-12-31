@@ -60,7 +60,7 @@ export function Scan() {
         .filter((b) => !b.deleted)
         .map((b) => ({ b, names: items.filter((i) => i.binId === b.id && !i.deleted).map((i) => i.name).join(', ') }))
         .filter(({ b, names }) => `${b.code} ${b.name} ${b.location} ${names}`.toLowerCase().includes(q))
-        .slice(0, 6)
+        .slice(0, 30)
         .map(({ b, names }) => ({ key: b.id, title: b.code, detail: [b.name || names, b.location].filter(Boolean).join(' · '), onPick: () => go(binPath(b.code)) }))
     : []
 
@@ -156,7 +156,7 @@ export function LocationField({ value, onChange }: { value: string; onChange(v: 
   const { bins } = useStore()
   const all = locations(bins.values())
   const q = value.trim().toLowerCase()
-  const hits = all.filter((l) => l.toLowerCase().includes(q) && l !== value).slice(0, 6)
+  const hits = all.filter((l) => l.toLowerCase().includes(q) && l !== value)
   return <Suggest label="Location" value={value} onChange={onChange} maxLength={200} openOnFocus placeholder="Shelf A3, or Screw grid C4" choices={hits.map((l) => ({ key: l, title: l, onPick: () => onChange(l) }))} />
 }
 

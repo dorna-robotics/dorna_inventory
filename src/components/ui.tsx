@@ -167,6 +167,18 @@ export function Suggest({ value, onChange, choices, placeholder, label, icon, on
   const [at, setAt] = useState(-1)
   const id = useId()
   const show = open && choices.length > 0
+  // Bring the whole list into view, and again once a phone's keyboard has finished opening.
+  useEffect(() => {
+    if (!show) return
+    const reveal = () => document.getElementById(id)?.scrollIntoView({ block: 'nearest' })
+    reveal()
+    const t = setTimeout(reveal, 450)
+    return () => clearTimeout(t)
+  }, [show, id])
+  // Keep the choice picked with the arrow keys in view in a long list.
+  useEffect(() => {
+    if (show && at >= 0) document.getElementById(`${id}-${at}`)?.scrollIntoView({ block: 'nearest' })
+  }, [show, at, id])
   const pick = (c: Choice) => {
     c.onPick()
     setOpen(false)

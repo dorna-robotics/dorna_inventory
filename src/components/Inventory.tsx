@@ -139,7 +139,6 @@ export function ItemForm({ item, startBin }: { item?: Item; startBin?: string })
     .map((b) => ({ b, inside: inBin(b.id) }))
     .filter(({ b, inside }) => `${b.code} ${b.name} ${b.location} ${inside}`.toLowerCase().includes(q))
     .sort((x, y) => x.b.code.localeCompare(y.b.code, undefined, { numeric: true }))
-    .slice(0, 7)
     .map(({ b, inside }) => ({ key: b.id, title: b.code, detail: [b.name || inside || 'Empty', b.location].filter(Boolean).join(' · '), onPick: () => { setBinId(b.id); setLocation(b.location); setBinText('') } }))
 
   const save = async () => {
