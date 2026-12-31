@@ -254,3 +254,64 @@ dialog::backdrop { background: #0009 }
 }
 @media (min-width: 900px) { .toast { top: auto; bottom: 24px } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+
+/* Shelves */
+.titlerow { display: flex; justify-content: space-between; align-items: center; gap: 12px }
+.spot { align-items: start }
+.shelf { background: #fff; border: 1px solid var(--line); border-radius: 6px; overflow: hidden }
+.shelf header { display: flex; justify-content: space-between; align-items: center; padding: 4px 4px 4px 14px; min-height: 52px; border-left: 6px solid var(--yellow) }
+.shelf ol { list-style: none; margin: 0; padding: 0 }
+.shelf li { display: grid; grid-template-columns: 62px 1fr; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); align-items: baseline }
+.shelf li > span { font-weight: 700 }
+.shelf li > div, .loose { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0 }
+.loose { padding: 10px 14px; border-top: 1px solid var(--line) }
+.binchip { display: inline-block; padding: 7px 12px; min-height: 40px; border: 1px solid #8a8a8a; border-radius: 4px; text-decoration: none; overflow-wrap: anywhere; min-width: 0 }
+.binchip:hover { background: var(--soft) }
+.binchip.away { border-style: dashed }
+
+/* AI */
+.askai { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 4px 12px; border: 0; border-radius: 4px; background: var(--yellow); color: var(--ink); font-weight: 700; white-space: nowrap }
+.top .askai:focus-visible, .top .me:focus-visible { outline-color: #fff }
+.brand { min-width: 0; overflow: hidden }
+.namefield { gap: 10px }
+.suggestion { display: flex; align-items: center; gap: 12px; text-align: left; padding: 10px 14px; border: 0; border-radius: 4px; background: var(--yellow); box-shadow: inset 0 -3px 0 var(--yellow-dark); min-height: 56px }
+.suggestion span { flex: 1; min-width: 0; overflow-wrap: anywhere }
+.suggestion b { display: block; font-size: 19px; font-weight: 900 }
+.field .suggestion small { color: var(--ink) }
+.suggestion em { font-style: normal; font-weight: 700; text-decoration: underline; text-underline-offset: 3px }
+.thinking { display: flex; align-items: center; gap: 6px; color: var(--grey); padding: 2px 0 }
+.thinking svg { width: 16px; height: 16px }
+p.thinking { padding: 14px 0 }
+.same { border: 2px solid var(--ink); border-radius: 4px; padding: 10px 14px; background: #fff }
+.same ul { display: grid; gap: 6px; margin-top: 6px }
+.same li small { display: block }
+.also { display: flex; align-items: center; gap: 8px; margin: 20px 0 8px }
+.chat { grid-row: 1 / 4; grid-column: 1; z-index: 10; background: #fff; display: grid; grid-template-rows: auto 1fr auto; min-height: 0; min-width: 0; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom) }
+.chat header { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 16px; border-bottom: 1px solid var(--line) }
+.chat header h2 { flex: 1 }
+.talk { overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; overscroll-behavior: contain }
+.talk > * { min-width: 0; overflow-wrap: anywhere }
+.mine { align-self: flex-end; max-width: 85%; background: var(--ink); color: #fff; padding: 9px 14px; border-radius: 12px 12px 2px 12px; white-space: pre-wrap }
+.reply { display: grid; gap: 8px }
+.reply ul { display: grid; gap: 6px; padding-left: 20px; list-style: disc }
+.reply a { font-weight: 700 }
+.step, .oops { display: flex; gap: 8px; align-items: flex-start; color: var(--grey); font-size: 15px }
+.step svg, .oops svg { width: 18px; height: 18px; margin-top: 2px }
+.oops { color: var(--red); font-weight: 700 }
+.approve { border-left: 6px solid var(--yellow); background: var(--soft); padding: 12px 14px; display: grid; gap: 12px }
+.ideas { display: grid; gap: 10px; justify-items: start }
+.ideas .btn { white-space: normal; text-align: left; border-width: 1px; border-color: #8a8a8a }
+.keyform { display: grid; gap: 12px }
+.composer { display: flex; align-items: flex-end; gap: 8px; margin: 10px 12px 12px; padding: 4px 4px 4px 6px; border: 2px solid var(--ink); border-radius: 26px }
+.composer textarea { flex: 1; width: 0; min-width: 0; min-height: 42px; border: 0; background: none; resize: none; padding: 9px 8px; outline: none !important; overflow-wrap: anywhere }
+.send { width: 42px; height: 42px; flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--yellow) }
+.send:disabled { background: var(--soft); color: var(--grey) }
+.spin { animation: spin 1s linear infinite }
+@keyframes spin { to { transform: rotate(1turn) } }
+@media (max-width: 479px) { .brand span { font-size: 0 } .brand span b { font-size: 15px } }
+@media (min-width: 900px) {
+  .chatting { grid-template-columns: auto 1fr auto 400px }
+  .chat { grid-area: 1 / 4 / 3 / 5; border-left: 1px solid var(--line); z-index: 1 }
+}
+
+.chat[hidden] { display: none }

@@ -1,18 +1,21 @@
 import { code128, drawingSVG, qrcode } from 'bwip-js/browser'
-import { MapPin, Plus, Printer } from 'lucide-react'
+import { LayoutList, MapPin, Plus, Printer } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { PUBLIC_URL } from '../config'
 import { binPath, go } from '../lib/route'
 import { useStore } from '../lib/store'
-import type { Bin } from '../lib/types'
+import type { Bin, Spot } from '../lib/types'
+import { SpotField } from './Shelves'
+import { Dialog } from './ui'
 
 // Kept while printing, so going back shows the same bins ticked.
 let kept = new Set<string>()
 
 /** Every bin, for picking which labels to print, and for making new ones. */
 export function Bins() {
-  const { bins, items, createBins, toast, ready } = useStore()
+  const { bins, items, createBins, moveBins, toast, ready } = useStore()
+  const [moving, setMoving] = useState<Spot | null>(null)
   const [picked, setPicked] = useState(kept)
   kept = picked
   const [count, setCount] = useState('30')
@@ -27,7 +30,7 @@ export function Bins() {
         e.preventDefault()
         setBusy(true)
         try {
-          print((await createBins({ count: Math.min(100, Math.max(1, Number(count) || 1)) }, { name: '', location: '' })).map((b) => b.id))
+          print((await createBins({ count: Math.min(100, Math.max(1, Number(count) || 1)) }, { name: '', shelf: '', row: 0 })).map((b) => b.id))
         } catch (e) {
           toast((e as Error).message)
           setBusy(false)
@@ -40,8 +43,15 @@ export function Bins() {
       {all.length > 0 && (
         <div className="selectbar">
           <label className="check"><input type="checkbox" checked={picked.size === all.length} onChange={(e) => setPicked(new Set(e.target.checked ? all.map((b) => b.id) : []))} /><span>Select all {all.length}</span></label>
+          <button className="btn" disabled={!picked.size} onClick={() => setMoving({ shelf: '', row: 0 })}><LayoutList /> Set shelf</button>
           <button className="btn" disabled={!picked.size} onClick={() => print(all.filter((b) => picked.has(b.id)).map((b) => b.id))}><Printer /> Print {picked.size || ''} label{picked.size === 1 ? '' : 's'}</button>
         </div>
+      )}
+      {moving && (
+        <Dialog title={`Put ${picked.size} ${picked.size === 1 ? 'bin' : 'bins'} on a shelf`} onClose={() => setMoving(null)}>
+          <SpotField value={moving} onChange={setMoving} />
+          <div className="row end"><button className="btn" onClick={() => setMoving(null)}>Cancel</button><button className="btn primary" disabled={!moving.shelf || !moving.row} onClick={() => { moveBins(all.filter((b) => picked.has(b.id)), moving); setMoving(null); toast('Moved.') }}>Save</button></div>
+        </Dialog>
       )}
       {!ready && <p className="muted">Loading…</p>}
       <ul className="rows bins">
@@ -50,7 +60,7 @@ export function Bins() {
           return (
             <li key={b.id}>
               <input type="checkbox" aria-label={`Select ${b.code}`} checked={picked.has(b.id)} onChange={() => toggle(b.id)} />
-              <a href={'#/' + binPath(b.code)}><span className="name"><b>{b.code}</b> {b.name || inside.join(', ') || <span className="muted">Empty</span>}{b.off && <span className="tag off">Off shelf</span>}</span><small><MapPin /> {b.location || 'No location'}</small></a>
+              <a href={'#/' + binPath(b.code)}><span className="name"><b>{b.code}</b> {b.name || inside.join(', ') || <span className="muted">Empty</span>}{b.off && <span className="tag off">Off shelf</span>}</span><small><MapPin /> {b.location || 'No shelf yet'}</small></a>
             </li>
           )
         })}
@@ -63,6 +73,7 @@ interface Size { name: string; w: number; h: number; page?: { w: number; h: numb
 const SIZES: Record<string, Size> = {
   s30: { name: 'Letter sheet, 30 labels (2⅝ × 1 in, Avery 5160)', w: 2.625, h: 1, page: { w: 8.5, h: 11, cols: 3, rows: 10, left: 0.1875, top: 0.5, dx: 2.75, dy: 1 } },
   s10: { name: 'Letter sheet, 10 labels (4 × 2 in, Avery 5163)', w: 4, h: 2, page: { w: 8.5, h: 11, cols: 2, rows: 5, left: 0.15625, top: 0.5, dx: 4.1875, dy: 2 } },
+  small: { name: 'Label printer, 2⅛ × 1 in', w: 2.125, h: 1 },
   roll: { name: 'Label printer, 2¼ × 1¼ in', w: 2.25, h: 1.25 },
   custom: { name: 'Label printer, other size', w: 3, h: 1 }
 }

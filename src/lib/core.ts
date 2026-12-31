@@ -1,4 +1,5 @@
-import type { Bin, Item, Link, LogEntry } from './types'
+import { isExact, oneTypo, searchQuery, searchText } from './names'
+import type { Bin, Item, Kind, Link, LogEntry } from './types'
 
 // ---------- ordering ----------
 
@@ -16,7 +17,7 @@ export function statusOf(i: Item): Status {
 export const needsOrder = (i: Item): boolean => !i.ordered && (!!i.request || isLow(i))
 
 /** What a change in the count means for the item: a line for the history, and whether an order is now finished. */
-export function countChange(i: Item, to: number, how: 'adjust' | 'count'): { text: string; clearOrder: boolean } {
+export function countChange(i: Item, to: number, how: 'adjust' | 'count'): { text: string; kind: Kind; clearOrder: boolean } {
   const d = to - i.qty
   const span = `(${i.qty} → ${to})`
   let text = how === 'count' ? `set the count to ${to} (was ${i.qty})` : d > 0 ? `added ${d} ${span}` : `took ${-d} ${span}`
@@ -24,7 +25,7 @@ export function countChange(i: Item, to: number, how: 'adjust' | 'count'): { tex
   const after = isLow({ ...i, qty: to })
   if (!before && after && !i.ordered) text += to <= 0 ? '. Out of stock, flagged to order' : `. Flagged to order (at or below ${i.min})`
   const clearOrder = d > 0 && !after && ((before && !!i.request) || !!i.ordered)
-  return { text, clearOrder }
+  return { text, kind: how === 'count' ? 'count' : d > 0 ? 'add' : 'take', clearOrder }
 }
 
 // ---------- barcodes ----------
@@ -73,16 +74,6 @@ export const linkLabel = (l: Link): string => l.label || new URL(l.url).hostname
 const norm = (s: string): string => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
 const words = (s: string): string[] => norm(s).split(/[^a-z0-9.]+/).filter(Boolean)
 
-/** True if a and b differ by at most one letter added, missing, changed or swapped. */
-export function oneTypo(a: string, b: string): boolean {
-  if (Math.abs(a.length - b.length) > 1) return false
-  let i = 0
-  while (i < a.length && i < b.length && a[i] === b[i]) i++
-  const ra = a.slice(i)
-  const rb = b.slice(i)
-  return ra.slice(1) === rb || ra === rb.slice(1) || ra.slice(1) === rb.slice(1) || (ra.length > 1 && ra[0] === rb[1] && ra[1] === rb[0] && ra.slice(2) === rb.slice(2))
-}
-
 /** 0 for no match, higher for better. Every word typed has to match something. */
 export function score(query: string, fields: { text: string; weight: number }[]): number {
   const q = words(query)
@@ -95,6 +86,7 @@ export function score(query: string, fields: { text: string; weight: number }[])
       const ws = words(f.text)
       let s = 0
       if (ws.includes(w)) s = 4
+      else if (isExact(w)) s = 0
       else if (ws.some((x) => x.startsWith(w))) s = 3
       else if (text.includes(w)) s = 2
       // Typos: letters only, so "m3" never finds "m4".
@@ -108,8 +100,8 @@ export function score(query: string, fields: { text: string; weight: number }[])
 }
 
 export const itemScore = (q: string, i: Item, b?: Bin): number =>
-  score(q, [
-    { text: i.name, weight: 5 },
+  score(searchQuery(q), [
+    { text: searchText(i.name), weight: 5 },
     { text: b?.location ?? '', weight: 3 },
     { text: b ? `${b.code} ${b.name}` : '', weight: 3 },
     { text: `${i.notes} ${i.links.map((l) => l.label).join(' ')}`, weight: 1 }
@@ -160,14 +152,16 @@ export const uid = (): string => Array.from(crypto.getRandomValues(new Uint8Arra
 /** Ids count down with time, so the database hands back the newest entries first without an extra index. */
 export const logId = (t: number): string => String(1e14 - t).padStart(15, '0') + '-' + uid()
 
-export const entry = (by: string, text: string, about: { item?: Pick<Item, 'id' | 'binId' | 'name'>; bin?: Bin }, t = Date.now()): LogEntry => ({
+export const entry = (by: string, text: string, kind: Kind, about: { item?: Pick<Item, 'id' | 'binId' | 'name'>; bin?: Bin; name?: string }, n = 0, t = Date.now()): LogEntry => ({
   id: logId(t),
   t,
   by,
   itemId: about.item?.id ?? '',
   binId: about.bin?.id ?? about.item?.binId ?? '',
-  name: about.item?.name ?? (about.bin ? about.bin.name || about.bin.code : ''),
-  text
+  name: about.name ?? about.item?.name ?? (about.bin ? about.bin.name || about.bin.code : ''),
+  text,
+  kind,
+  n
 })
 
 export function ago(t: number, now = Date.now()): string {

@@ -12,7 +12,7 @@ const check = async (name, allowed, method, path, body) => {
 }
 const item = { name: 'M3', binId: 'B0001', tracked: true, qty: 5, min: null, links: [], notes: '', request: null, ordered: null, deleted: false, created: 1 }
 const bin = { code: 'B0001', name: '', location: 'A1', off: null, deleted: false, created: 1 }
-const log = { t: 1, by: 'Jude', itemId: 'i1', binId: 'B0001', name: 'M3', text: 'took 1' }
+const log = { t: 1, by: 'Jude', itemId: 'i1', binId: 'B0001', name: 'M3', text: 'took 1', kind: 'take', n: -1 }
 await check('add an item', true, 'PATCH', 'items/i1', item)
 await check('change a count', true, 'PATCH', 'items/i1', { qty: 4 })
 await check('request more', true, 'PATCH', 'items/i1', { request: { by: 'Jude', at: 1, note: '100' } })
@@ -23,6 +23,13 @@ await check('blank out a name', false, 'PATCH', 'items/i1', { name: '' })
 await check('add unknown fields', false, 'PATCH', 'items/i1', { x: 1 })
 await check('make a bin', true, 'PATCH', 'bins/B0001', bin)
 await check('take a bin off the shelf', true, 'PATCH', 'bins/B0001', { off: { by: 'Jude', at: 1 } })
+await check('put a bin on a shelf', true, 'PATCH', 'bins/B0001', { shelf: 's1', row: 2 })
+await check('add a shelf', true, 'PATCH', 'shelves/s1', { name: 'Electrical', rows: 5, deleted: false, created: 1 })
+await check('make a shelf with no rows', false, 'PATCH', 'shelves/s2', { name: 'X', rows: 0, deleted: false, created: 1 })
+await check('erase a shelf', false, 'DELETE', 'shelves/s1')
+await check('save the AI key', true, 'PATCH', 'config/ai', { key: 'sk-ant-' + 'a'.repeat(40) })
+await check('save junk as the AI key', false, 'PATCH', 'config/ai', { key: 'hello' })
+await check('read the AI key', true, 'GET', 'config/ai')
 await check("change a bin's barcode", false, 'PATCH', 'bins/B0001', { code: 'B0002' })
 await check('erase a bin', false, 'DELETE', 'bins/B0001')
 await check('add to the history', true, 'PATCH', 'log/l1', log)
@@ -36,6 +43,7 @@ await check('write anywhere else', false, 'PATCH', 'other/x', { a: 1 })
 await check('read the items', true, 'GET', 'items')
 for (const [who, at] of [['a wrong code', '/teams/guess/'], ['no code', '/']]) {
   await check(`with ${who}: read the items`, false, 'GET', at + 'items')
+  await check(`with ${who}: read the AI key`, false, 'GET', at + 'config/ai')
   await check(`with ${who}: read the history`, false, 'GET', at + 'log')
   await check(`with ${who}: add an item`, false, 'PATCH', at + 'items/i9', item)
   await check(`with ${who}: make a bin`, false, 'PATCH', at + 'bins/B0009', bin)

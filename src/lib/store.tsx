@@ -2,14 +2,18 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { checkCode, cleanCode, cloudBackend, useCloud } from './cloud'
 import { countChange, entry, personId, uid } from './core'
 import { localBackend } from './local'
-import type { Backend, Bin, Item, LogEntry, Op, Person } from './types'
+import type { Backend, Bin, Item, Kind, LogEntry, Op, Person, Shelf, Spot } from './types'
 
 /** Nothing is loaded until this device has a team code. */
-const noBackend: Backend = { synced: true, subscribe: () => () => undefined, commit: async () => undefined, createBins: async () => [], history: () => () => undefined }
+const noBackend: Backend = { synced: true, subscribe: () => () => undefined, commit: async () => undefined, createBins: async () => [], history: () => () => undefined, readHistory: async () => [], aiKey: () => () => undefined, saveAiKey: async () => undefined }
 const local = useCloud ? null : localBackend()
 
 const fullItem = (i: Partial<Item> & { id: string }): Item => ({ name: '?', binId: '', tracked: false, qty: 0, min: null, links: [], notes: '', request: null, ordered: null, deleted: false, created: 0, ...i })
-const fullBin = (b: Partial<Bin> & { id: string }): Bin => ({ code: b.id, name: '', location: '', off: null, deleted: false, created: 0, ...b })
+const fullBin = (b: Partial<Bin> & { id: string }, shelves: Map<string, Shelf>): Bin => {
+  const s = shelves.get(b.shelf ?? '')
+  return { code: b.id, name: '', shelf: '', row: 0, off: null, deleted: false, created: 0, ...b, location: s ? spotName(s, b.row ?? 0) : (b.location ?? '') }
+}
+export const spotName = (s: Shelf, row: number): string => `${s.name}, row ${row}`
 
 export type ItemEdit = Pick<Item, 'name' | 'binId' | 'tracked' | 'qty' | 'min' | 'links' | 'notes'>
 
@@ -23,10 +27,16 @@ interface Actions {
   addItem(v: ItemEdit): string
   editItem(i: Item, v: ItemEdit): void
   setItemDeleted(i: Item, deleted: boolean): void
-  editBin(b: Bin, v: Pick<Bin, 'name' | 'location'>): void
+  editBin(b: Bin, v: { name: string } & Spot): void
+  /** Puts several bins on one shelf and row. */
+  moveBins(bs: Bin[], to: Spot): void
+  addShelf(name: string, rows: number): Shelf
+  editShelf(s: Shelf, name: string, rows: number): void
+  deleteShelf(s: Shelf): void
+  saveAiKey(key: string): Promise<void>
   setOff(b: Bin, off: boolean): void
   deleteBin(b: Bin): void
-  createBins(want: { count: number } | { code: string }, v: Pick<Bin, 'name' | 'location'>): Promise<Bin[]>
+  createBins(want: { count: number } | { code: string }, v: { name: string } & Spot): Promise<Bin[]>
 }
 
 interface Store extends Actions {
@@ -38,6 +48,8 @@ interface Store extends Actions {
   items: Item[]
   bins: Map<string, Bin>
   people: Person[]
+  shelves: Map<string, Shelf>
+  aiKey: string
   me: string
   setMe(name: string): void
   /** False until this device has given the team code. */
@@ -45,6 +57,7 @@ interface Store extends Actions {
   join(name: string, code: string): Promise<void>
   toast(message: string): void
   history: Backend['history']
+  readHistory: Backend['readHistory']
 }
 
 const Ctx = createContext<Store>(null!)
@@ -53,7 +66,7 @@ export const useStore = (): Store => useContext(Ctx)
 export const cleanName = (s: string): string => s.trim().replace(/\s+/g, ' ').slice(0, 60)
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [data, setData] = useState<{ items: Item[]; bins: Map<string, Bin>; people: Person[]; ready: boolean }>({ items: [], bins: new Map(), people: [], ready: false })
+  const [data, setData] = useState<{ items: Item[]; bins: Map<string, Bin>; people: Person[]; shelves: Map<string, Shelf>; ready: boolean }>({ items: [], bins: new Map(), people: [], shelves: new Map(), ready: false })
   const [me, saveMe] = useState(() => localStorage.getItem('dorna-name') ?? '')
   const [code, setCode] = useState(() => localStorage.getItem('dorna-code') ?? '')
   const backend = useMemo(() => local ?? (code ? cloudBackend(code) : noBackend), [code])
@@ -70,7 +83,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(
     () =>
       backend.subscribe(
-        (s) => setData({ ready: s.ready, items: s.items.map(fullItem), bins: new Map(s.bins.map((b) => [b.id, fullBin(b)])), people: [...s.people].sort((a, b) => a.name.localeCompare(b.name)) }),
+        (s) => {
+          const shelves = new Map(s.shelves.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map((x) => [x.id, x]))
+          setData({ ready: s.ready, items: s.items.map(fullItem), shelves, bins: new Map(s.bins.map((b) => [b.id, fullBin(b, shelves)])), people: [...s.people].sort((a, b) => a.name.localeCompare(b.name)) })
+        },
         (message, denied) => {
           if (!denied) return setProblem(message)
           // The team code was changed: ask for the new one.
@@ -85,6 +101,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const t = setTimeout(() => setProblem((p) => p || 'no answer from the server'), 10000)
     return () => clearTimeout(t)
   }, [data.ready, backend])
+  const [aiKey, setAiKey] = useState('')
+  useEffect(() => backend.aiKey(setAiKey), [backend])
+  // Changes read the shelves as they are when made.
+  const shelvesNow = useRef(data.shelves)
+  shelvesNow.current = data.shelves
   useEffect(() => {
     const f = () => setOnline(navigator.onLine)
     addEventListener('online', f)
@@ -97,29 +118,30 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const actions = useMemo(() => {
     const commit = (ops: Op[], log: LogEntry[]) => void backend.commit(ops, log).catch((e) => toast(`That change wasn't saved: ${(e as Error).message}`))
-    const item = (i: Item, set: Op['set'], text: string, inc?: number) => commit([{ table: 'items', id: i.id, set, inc }], [entry(me, text, { item: i })])
+    const item = (i: Item, set: Op['set'], text: string, kind: Kind, inc?: number, n = inc ?? 0) => commit([{ table: 'items', id: i.id, set, inc }], [entry(me, text, kind, { item: i }, n)])
     const now = () => ({ by: me, at: Date.now() })
+    const where = (s: Spot) => (shelvesNow.current.get(s.shelf) ? spotName(shelvesNow.current.get(s.shelf)!, s.row) : 'no spot')
     const cleared = { request: null, ordered: null }
     const a: Actions = {
       adjust(i, d) {
         if (!d) return
-        const { text, clearOrder } = countChange(i, i.qty + d, 'adjust')
+        const { text, kind, clearOrder } = countChange(i, i.qty + d, 'adjust')
         // Added on the server, so two people adjusting at once both count.
-        item(i, clearOrder ? cleared : {}, text, d)
+        item(i, clearOrder ? cleared : {}, text, kind, d)
       },
       count(i, n) {
         if (n === i.qty) return
-        const { text, clearOrder } = countChange(i, n, 'count')
-        item(i, { qty: n, ...(clearOrder ? cleared : {}) }, text)
+        const { text, kind, clearOrder } = countChange(i, n, 'count')
+        item(i, { qty: n, ...(clearOrder ? cleared : {}) }, text, kind, undefined, n - i.qty)
       },
-      request: (i, note) => item(i, { request: note ? { ...now(), note } : now(), ordered: null }, note ? `requested more: ${note}` : 'requested more'),
-      cancelRequest: (i) => item(i, cleared, i.ordered ? 'cancelled the order' : 'cancelled the request'),
-      order: (i) => item(i, { ordered: now() }, 'marked it ordered'),
-      arrived: (i, n) => item(i, cleared, n ? `received ${n} (${i.qty} → ${i.qty + n})` : 'marked it arrived', n),
+      request: (i, note) => item(i, { request: note ? { ...now(), note } : now(), ordered: null }, note ? `requested more: ${note}` : 'requested more', 'request'),
+      cancelRequest: (i) => item(i, cleared, i.ordered ? 'cancelled the order' : 'cancelled the request', 'cancel'),
+      order: (i) => item(i, { ordered: now() }, 'marked it ordered', 'order'),
+      arrived: (i, n) => item(i, cleared, n ? `received ${n} (${i.qty} → ${i.qty + n})` : 'marked it arrived', 'arrive', n),
       addItem(v) {
         const i: Item = { id: uid(), ...v, request: null, ordered: null, deleted: false, created: Date.now() }
         const { id, ...set } = i
-        commit([{ table: 'items', id, set }], [entry(me, v.tracked ? `added this item with ${v.qty}` : 'added this item', { item: i })])
+        commit([{ table: 'items', id, set }], [entry(me, v.tracked ? `added this item with ${v.qty}` : 'added this item', 'new', { item: i }, v.qty)])
         return id
       },
       editItem(i, v) {
@@ -131,16 +153,37 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           set[k] = v[k]
           said.push(k === 'name' ? `name (was ${i.name})` : k === 'binId' ? `bin (${decodeURIComponent(i.binId)} → ${decodeURIComponent(v.binId)})` : k === 'min' ? `order point (${i.min ?? 'none'} → ${v.min ?? 'none'})` : k === 'qty' ? `count (${i.qty} → ${v.qty})` : k === 'tracked' ? (v.tracked ? 'turned counting on' : 'turned counting off') : labels[k])
         }
-        if (said.length) commit([{ table: 'items', id: i.id, set }], [entry(me, `edited ${said.join(', ')}`, { item: { ...i, ...v } })])
+        if (said.length) commit([{ table: 'items', id: i.id, set }], [entry(me, `edited ${said.join(', ')}`, 'edit', { item: { ...i, ...v } })])
       },
-      setItemDeleted: (i, deleted) => item(i, { deleted }, deleted ? 'deleted this item' : 'restored this item'),
+      setItemDeleted: (i, deleted) => item(i, { deleted }, deleted ? 'deleted this item' : 'restored this item', deleted ? 'delete' : 'restore'),
       editBin(b, v) {
-        const said = [v.name !== b.name && `name (${b.name || 'none'} → ${v.name || 'none'})`, v.location !== b.location && `location (${b.location || 'none'} → ${v.location || 'none'})`].filter(Boolean)
-        if (said.length) commit([{ table: 'bins', id: b.id, set: v }], [entry(me, `changed the bin's ${said.join(' and ')}`, { bin: { ...b, ...v } })])
+        const moved = v.shelf !== b.shelf || v.row !== b.row
+        const said = [v.name !== b.name && `renamed the bin (${b.name || 'no name'} → ${v.name || 'no name'})`, moved && `moved the bin (${b.location || 'no spot'} → ${where(v)})`].filter(Boolean)
+        if (said.length) commit([{ table: 'bins', id: b.id, set: { ...v, ...(moved ? { location: '' } : {}) } }], [entry(me, said.join(' and '), 'bin', { bin: { ...b, ...v } })])
       },
-      setOff: (b, off) => commit([{ table: 'bins', id: b.id, set: { off: off ? now() : null } }], [entry(me, off ? 'took the bin off the shelf' : 'put the bin back on the shelf', { bin: b })]),
-      deleteBin: (b) => commit([{ table: 'bins', id: b.id, set: { deleted: true } }], [entry(me, 'deleted the bin', { bin: b })]),
-      createBins: (want, v) => backend.createBins(want, v, (made) => entry(me, made.length === 1 ? 'made this bin' : `made ${made.length} bins, ${made[0].code} to ${made[made.length - 1].code}`, { bin: made[0] }))
+      moveBins(bs, to) {
+        const go = bs.filter((b) => b.shelf !== to.shelf || b.row !== to.row)
+        // The database saves at most 500 records at a time.
+        for (let n = 0; n < go.length; n += 200) {
+          const some = go.slice(n, n + 200)
+          commit(some.map((b) => ({ table: 'bins', id: b.id, set: { ...to, location: '' } })), some.map((b) => entry(me, `moved the bin (${b.location || 'no spot'} → ${where(to)})`, 'bin', { bin: b })))
+        }
+      },
+      addShelf(name, rows) {
+        const s: Shelf = { id: uid(), name, rows, deleted: false, created: Date.now() }
+        const { id, ...set } = s
+        commit([{ table: 'shelves', id, set }], [entry(me, `added this shelf with ${rows} ${rows === 1 ? 'row' : 'rows'}`, 'edit', { name })])
+        return s
+      },
+      editShelf(s, name, rows) {
+        const said = [name !== s.name && `renamed this shelf (was ${s.name})`, rows !== s.rows && `changed its rows (${s.rows} → ${rows})`].filter(Boolean)
+        if (said.length) commit([{ table: 'shelves', id: s.id, set: { name, rows } }], [entry(me, said.join(' and '), 'edit', { name })])
+      },
+      deleteShelf: (s) => commit([{ table: 'shelves', id: s.id, set: { deleted: true } }], [entry(me, 'deleted this shelf', 'edit', { name: s.name })]),
+      saveAiKey: (key) => backend.saveAiKey(key),
+      setOff: (b, off) => commit([{ table: 'bins', id: b.id, set: { off: off ? now() : null } }], [entry(me, off ? 'took the bin off the shelf' : 'put the bin back on the shelf', off ? 'off' : 'on', { bin: b })]),
+      deleteBin: (b) => commit([{ table: 'bins', id: b.id, set: { deleted: true } }], [entry(me, 'deleted the bin', 'bin', { bin: b })]),
+      createBins: (want, v) => backend.createBins(want, v, (made) => entry(me, made.length === 1 ? 'made this bin' : `made ${made.length} bins, ${made[0].code} to ${made[made.length - 1].code}`, 'bin', { bin: made[0] }))
     }
     return a
   }, [me, toast, backend])
@@ -162,7 +205,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   return (
-    <Ctx.Provider value={{ ...data, ...actions, synced: backend.synced, problem, online, me, setMe, joined: !!local || !!code, join, toast, history: backend.history }}>
+    <Ctx.Provider value={{ ...data, ...actions, aiKey, synced: backend.synced, problem, online, me, setMe, joined: !!local || !!code, join, toast, history: backend.history, readHistory: backend.readHistory }}>
       {children}
       <div className={'toast' + (message ? ' show' : '')} role="status">{message}</div>
     </Ctx.Provider>

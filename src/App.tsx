@@ -1,7 +1,8 @@
-import { ArrowLeft, CloudOff, Package, RefreshCw, ScanLine } from 'lucide-react'
+import { ArrowLeft, CloudOff, Package, RefreshCw, ScanLine, Sparkles } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { AllChanges, Inventory, ItemForm } from './components/Inventory'
 import { BinPage, Scan } from './components/Scan'
+import { Shelves } from './components/Shelves'
 import { Dialog } from './components/ui'
 import { needsOrder } from './lib/core'
 import { back, useRoute } from './lib/route'
@@ -10,6 +11,7 @@ import { installUpdate, useUpdateReady } from './lib/updates'
 
 declare const __VERSION__: string
 const Bins = lazy(() => import('./components/Labels').then((m) => ({ default: m.Bins })))
+const Chat = lazy(() => import('./components/Chat').then((m) => ({ default: m.Chat })))
 const Labels = lazy(() => import('./components/Labels').then((m) => ({ default: m.Labels })))
 
 export default function App() {
@@ -18,6 +20,8 @@ export default function App() {
   const update = useUpdateReady()
   const [updating, setUpdating] = useState(false)
   const [who, setWho] = useState(false)
+  const [chat, setChat] = useState(false)
+  const [chatUsed, setChatUsed] = useState(false)
   if (!me || !joined) return <div className="welcome"><img src="icons/icon-192.png" alt="" /><h1>Dorna Inventory</h1><WhoForm /></div>
 
   const inScan = r.page === 'scan' || r.page === 'bin'
@@ -27,12 +31,13 @@ export default function App() {
   const parent = ({ bin: 'scan', labels: 'bins', scan: '', inventory: '' } as Record<string, string>)[r.page] ?? 'inventory'
   const loading = <p className="page muted">Loading…</p>
   return (
-    <div className="app">
+    <div className={'app' + (chat ? ' chatting' : '')}>
       <header className="top">
         <a className="brand" href="#/scan"><img src="icons/icon-192.png" alt="" /><span><b>DORNA</b> INVENTORY</span></a>
         <div className="right">
           {!online && <span className="offline"><CloudOff /> Offline</span>}
           {update && <button className="btn primary update" disabled={updating} onClick={() => { setUpdating(true); void installUpdate() }}><RefreshCw /> {updating ? 'Updating…' : 'Update'}</button>}
+          <button className="askai" aria-pressed={chat} onClick={() => { setChat(!chat); setChatUsed(true) }}><Sparkles /> Ask AI</button>
           <button className="me" onClick={() => setWho(true)} aria-label={`Signed in as ${me}. Change`}>{me}</button>
         </div>
       </header>
@@ -51,10 +56,12 @@ export default function App() {
             : r.page === 'edit' ? (item ? <ItemForm key={item.id} item={item} /> : loading)
             : r.page === 'bins' ? <Bins />
             : r.page === 'labels' ? <Labels ids={(r.params.get('bins') ?? '').split(',').filter(Boolean)} />
+            : r.page === 'shelves' ? <Shelves />
             : r.page === 'history' ? <AllChanges />
             : <Inventory openId={r.page === 'item' ? r.arg : undefined} />}
         </Suspense>
       </main>
+      {chatUsed && <Suspense fallback={null}><Chat open={chat} onClose={() => setChat(false)} /></Suspense>}
       {who && <Dialog title="Who’s using this device?" onClose={() => setWho(false)}><WhoForm onDone={() => setWho(false)} /><p className="muted">Version {__VERSION__}</p></Dialog>}
     </div>
   )

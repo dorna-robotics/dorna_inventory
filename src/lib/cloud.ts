@@ -5,6 +5,7 @@ import {
   doc,
   type Firestore,
   getDocFromServer,
+  getDocs,
   increment,
   initializeFirestore,
   limit as max,
@@ -13,6 +14,7 @@ import {
   persistentMultipleTabManager,
   query,
   runTransaction,
+  setDoc,
   where,
   writeBatch
 } from 'firebase/firestore'
@@ -61,9 +63,9 @@ export function cloudBackend(code: string): Backend {
   return {
     synced: true,
     subscribe(cb, onError) {
-      const s: Snapshot = { items: [], bins: [], people: [], ready: false }
+      const s: Snapshot = { items: [], bins: [], people: [], shelves: [], ready: false }
       const seen = new Set<Table>()
-      const stops = (['items', 'bins', 'people'] as const).map((t) =>
+      const stops = (['items', 'bins', 'people', 'shelves'] as const).map((t) =>
         onSnapshot(
           collection(root, t),
           // Metadata too: an empty answer from this device's own copy isn't "no items" until the server agrees.
@@ -71,7 +73,7 @@ export function cloudBackend(code: string): Backend {
           (r) => {
             if (!r.empty || !r.metadata.fromCache || !navigator.onLine) seen.add(t)
             ;(s[t] as unknown[]) = r.docs.map((d) => ({ ...d.data(), id: d.id }))
-            s.ready = seen.size === 3
+            s.ready = seen.size === 4
             cb({ ...s })
           },
           (e) => onError(e.message, e.code === 'permission-denied')
@@ -104,7 +106,7 @@ export function cloudBackend(code: string): Backend {
           tx.set(counter, { next })
         }
         const made = codes.map((code) => {
-          const b: Bin = { id: binIdOf(code), code, ...bin, off: null, deleted: false, created: Date.now() }
+          const b: Bin = { id: binIdOf(code), code, ...bin, location: '', off: null, deleted: false, created: Date.now() }
           const { id, ...rest } = b
           tx.set(doc(root, 'bins', id), rest)
           return b
@@ -117,6 +119,12 @@ export function cloudBackend(code: string): Backend {
     history(w, limit, cb) {
       const q = w.itemId ? query(log, where('itemId', '==', w.itemId), max(limit)) : w.binId ? query(log, where('binId', '==', w.binId), max(limit)) : query(log, max(limit))
       return onSnapshot(q, (r) => cb(r.docs.map((d) => ({ ...(d.data() as LogEntry), id: d.id }))), () => cb([]))
-    }
+    },
+    async readHistory(w, limit) {
+      const r = await getDocs(w.itemId ? query(log, where('itemId', '==', w.itemId), max(limit)) : query(log, max(limit)))
+      return r.docs.map((d) => ({ ...(d.data() as LogEntry), id: d.id }))
+    },
+    aiKey: (cb) => onSnapshot(doc(root, 'config', 'ai'), (d) => cb((d.data()?.key as string | undefined) ?? ''), () => cb('')),
+    saveAiKey: (key) => setDoc(doc(root, 'config', 'ai'), { key })
   }
 }

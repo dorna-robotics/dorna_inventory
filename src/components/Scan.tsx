@@ -1,10 +1,11 @@
 import { ArrowRight, Camera as CameraIcon, ChevronRight, Flashlight, MapPin, Pencil, Plus, Printer, ScanLine } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { binIdOf, locations, readCode } from '../lib/core'
+import { binIdOf, readCode } from '../lib/core'
 import { binPath, go } from '../lib/route'
 import type { Camera } from '../lib/scanner'
 import { useStore } from '../lib/store'
-import type { Bin } from '../lib/types'
+import type { Bin, Spot } from '../lib/types'
+import { SpotField } from './Shelves'
 import { Confirm, Dialog, History, OrderButtons, StatusTag, Stepper, Suggest } from './ui'
 
 export function Scan() {
@@ -107,7 +108,7 @@ export function BinPage({ code }: { code: string }) {
         <p>If this label is on a bin already, you can start using it as that bin’s barcode.</p>
         <div className="row"><button className="btn" disabled={busy} onClick={async () => {
           setBusy(true)
-          await createBins({ code }, { name: '', location: '' }).catch((e) => toast((e as Error).message))
+          await createBins({ code }, { name: '', shelf: '', row: 0 }).catch((e) => toast((e as Error).message))
           setBusy(false)
         }}>Make a bin with this barcode</button>{scanNext}</div>
       </div>
@@ -120,7 +121,7 @@ export function BinPage({ code }: { code: string }) {
         <div>
           <p className="code">{bin.code}</p>
           <h1>{bin.name || (inside.length === 1 ? inside[0].name : inside.length ? `${inside.length} items` : 'Empty bin')}</h1>
-          <p className="where"><MapPin /> {bin.location || 'No location yet'}<button className="icon" aria-label="Edit bin name and location" onClick={() => setEditing(true)}><Pencil /></button></p>
+          <p className="where"><MapPin /> {bin.location || 'No shelf yet'}<button className="icon" aria-label="Edit bin name and shelf" onClick={() => setEditing(true)}><Pencil /></button></p>
         </div>
         {scanNext}
       </header>
@@ -152,24 +153,17 @@ export function BinPage({ code }: { code: string }) {
   )
 }
 
-export function LocationField({ value, onChange }: { value: string; onChange(v: string): void }) {
-  const { bins } = useStore()
-  const all = locations(bins.values())
-  const q = value.trim().toLowerCase()
-  const hits = all.filter((l) => l.toLowerCase().includes(q) && l !== value)
-  return <Suggest label="Location" value={value} onChange={onChange} maxLength={200} openOnFocus placeholder="Shelf A3, or Screw grid C4" choices={hits.map((l) => ({ key: l, title: l, onPick: () => onChange(l) }))} />
-}
-
 function BinEdit({ bin, onClose }: { bin: Bin; onClose(): void }) {
   const { editBin } = useStore()
   const [name, setName] = useState(bin.name)
-  const [location, setLocation] = useState(bin.location)
+  const [spot, setSpot] = useState<Spot>({ shelf: bin.shelf, row: bin.row })
+  const unfinished = !!spot.shelf && !spot.row
   return (
     <Dialog title={`Bin ${bin.code}`} onClose={onClose}>
-      <form onSubmit={(e) => { e.preventDefault(); editBin(bin, { name: name.trim(), location: location.trim() }); onClose() }}>
-        <div className="field"><span>Location</span><LocationField value={location} onChange={setLocation} /></div>
+      <form onSubmit={(e) => { e.preventDefault(); editBin(bin, { name: name.trim(), ...spot }); onClose() }}>
+        <SpotField value={spot} onChange={setSpot} />
         <label className="field">Bin name (optional)<input value={name} maxLength={200} onChange={(e) => setName(e.target.value)} /></label>
-        <div className="row end"><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary">Save</button></div>
+        <div className="row end"><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={unfinished}>Save</button></div>
       </form>
     </Dialog>
   )

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { cleanUrl, countChange, isLow, listItems, logId, needsOrder, oneTypo, readCode, statusOf, suggest } from '../src/lib/core'
+import { cleanUrl, countChange, isLow, listItems, logId, needsOrder, readCode, statusOf, suggest } from '../src/lib/core'
+import { oneTypo } from '../src/lib/names'
 import type { Bin, Item } from '../src/lib/types'
 
-const bin = (code: string, location = '', name = ''): Bin => ({ id: code, code, name, location, off: null, deleted: false, created: 0 })
+const bin = (code: string, location = '', name = ''): Bin => ({ id: code, code, name, shelf: '', row: 0, location, off: null, deleted: false, created: 0 })
 const item = (name: string, v: Partial<Item> = {}): Item => ({ id: name, name, binId: 'B0001', tracked: true, qty: 50, min: 10, links: [], notes: '', request: null, ordered: null, deleted: false, created: 0, ...v })
 const mark = { by: 'Jude', at: 1 }
 
@@ -24,7 +25,7 @@ describe('ordering', () => {
   it('says when a change crosses the threshold, and finishes the order when stock is back', () => {
     expect(countChange(item('a', { qty: 12 }), 9, 'adjust').text).toBe('took 3 (12 → 9). Flagged to order (at or below 10)')
     expect(countChange(item('a', { qty: 9 }), 8, 'adjust').text).toBe('took 1 (9 → 8)')
-    expect(countChange(item('a', { qty: 5, ordered: mark }), 60, 'count')).toEqual({ text: 'set the count to 60 (was 5)', clearOrder: true })
+    expect(countChange(item('a', { qty: 5, ordered: mark }), 60, 'count')).toEqual({ text: 'set the count to 60 (was 5)', kind: 'count', clearOrder: true })
     expect(countChange(item('a', { qty: 5, ordered: mark }), 6, 'adjust').clearOrder).toBe(false)
     // Asked for by a person while there was plenty: a small correction doesn't cancel it.
     expect(countChange(item('a', { qty: 50, request: mark }), 51, 'adjust').clearOrder).toBe(false)

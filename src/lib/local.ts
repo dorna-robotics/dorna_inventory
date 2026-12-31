@@ -1,5 +1,5 @@
 import { binIdOf, nextCode } from './core'
-import type { Backend, Bin, Item, LogEntry, Person, Snapshot } from './types'
+import type { Backend, Bin, Item, LogEntry, Person, Shelf, Snapshot } from './types'
 
 // Test mode: everything stays in this browser. Used by `npm run dev`.
 
@@ -7,11 +7,13 @@ interface Db {
   items: Record<string, Item>
   bins: Record<string, Bin>
   people: Record<string, Person>
+  shelves: Record<string, Shelf>
+  key?: string
   log: LogEntry[]
   next: number
 }
 const KEY = 'dorna-inventory-test'
-const load = (): Db => JSON.parse(localStorage.getItem(KEY) ?? 'null') ?? { items: {}, bins: {}, people: {}, log: [], next: 1 }
+const load = (): Db => ({ items: {}, bins: {}, people: {}, shelves: {}, log: [], next: 1, ...JSON.parse(localStorage.getItem(KEY) ?? 'null') })
 
 export function localBackend(): Backend {
   let db = load()
@@ -33,7 +35,7 @@ export function localBackend(): Backend {
   }
   return {
     synced: false,
-    subscribe: (cb) => sub(() => cb({ items: Object.values(db.items), bins: Object.values(db.bins), people: Object.values(db.people), ready: true } satisfies Snapshot)),
+    subscribe: (cb) => sub(() => cb({ items: Object.values(db.items), bins: Object.values(db.bins), people: Object.values(db.people), shelves: Object.values(db.shelves), ready: true } satisfies Snapshot)),
     async commit(ops, log) {
       for (const o of ops) {
         const t = db[o.table] as Record<string, object>
@@ -47,7 +49,7 @@ export function localBackend(): Backend {
     async createBins(want, bin, log) {
       const made: Bin[] = []
       const add = (code: string) => {
-        const b: Bin = { id: binIdOf(code), code, ...bin, off: null, deleted: false, created: Date.now() }
+        const b: Bin = { id: binIdOf(code), code, ...bin, location: '', off: null, deleted: false, created: Date.now() }
         db.bins[b.id] = b
         made.push(b)
       }
@@ -64,6 +66,12 @@ export function localBackend(): Backend {
       save()
       return made
     },
-    history: (w, limit, cb) => sub(() => cb(db.log.filter((l) => (!w.itemId || l.itemId === w.itemId) && (!w.binId || l.binId === w.binId)).slice(0, limit)))
+    history: (w, limit, cb) => sub(() => cb(db.log.filter((l) => (!w.itemId || l.itemId === w.itemId) && (!w.binId || l.binId === w.binId)).slice(0, limit))),
+    readHistory: async (w, limit) => db.log.filter((l) => !w.itemId || l.itemId === w.itemId).slice(0, limit),
+    aiKey: (cb) => sub(() => cb(db.key ?? '')),
+    async saveAiKey(key) {
+      db.key = key
+      save()
+    }
   }
 }

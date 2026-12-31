@@ -28,13 +28,28 @@ service cloud.firestore {
       match /bins/{id} {
         allow read: if ok();
         allow create, update: if ok() && id.size() <= 300
-          && request.resource.data.keys().hasOnly(['code','name','location','off','deleted','created'])
+          && request.resource.data.keys().hasOnly(['code','name','location','shelf','row','off','deleted','created'])
           && request.resource.data.keys().hasAll(['code','deleted'])
           && request.resource.data.code.size() > 0
-          && text(request.resource.data, 'code', 80) && text(request.resource.data, 'name', 200) && text(request.resource.data, 'location', 200)
+          && text(request.resource.data, 'code', 80) && text(request.resource.data, 'name', 200) && text(request.resource.data, 'location', 200) && text(request.resource.data, 'shelf', 40)
+          && (!('row' in request.resource.data) || request.resource.data.row is int)
           && request.resource.data.deleted is bool
           && (resource == null || request.resource.data.code == resource.data.code)
           && mark(request.resource.data, 'off');
+      }
+      match /shelves/{id} {
+        allow read: if ok();
+        allow create, update: if ok() && id.size() <= 40
+          && request.resource.data.keys().hasOnly(['name','rows','deleted','created'])
+          && request.resource.data.keys().hasAll(['name','rows','deleted'])
+          && request.resource.data.name.size() > 0 && text(request.resource.data, 'name', 60)
+          && request.resource.data.rows is int && request.resource.data.rows >= 1 && request.resource.data.rows <= 200
+          && request.resource.data.deleted is bool;
+      }
+      // The key for Claude. Only devices with the team code can read it.
+      match /config/ai {
+        allow get: if ok();
+        allow create, update: if ok() && request.resource.data.keys().hasOnly(['key']) && request.resource.data.key.matches('sk-ant-[A-Za-z0-9_-]{20,300}');
       }
       match /people/{id} {
         allow read: if ok();
@@ -43,10 +58,11 @@ service cloud.firestore {
       match /log/{id} {
         allow read: if ok();
         allow create: if ok() && id.size() <= 40
-          && request.resource.data.keys().hasOnly(['t','by','itemId','binId','name','text'])
+          && request.resource.data.keys().hasOnly(['t','by','itemId','binId','name','text','kind','n'])
           && request.resource.data.t is number && request.resource.data.by.size() > 0
           && text(request.resource.data, 'by', 60) && text(request.resource.data, 'itemId', 40) && text(request.resource.data, 'binId', 300)
-          && text(request.resource.data, 'name', 200) && text(request.resource.data, 'text', 1500);
+          && text(request.resource.data, 'name', 200) && text(request.resource.data, 'text', 1500)
+          && text(request.resource.data, 'kind', 20) && (!('n' in request.resource.data) || request.resource.data.n is number);
       }
       match /meta/counter {
         allow read: if ok();

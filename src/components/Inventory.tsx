@@ -1,10 +1,11 @@
-import { ExternalLink, History as HistoryIcon, MapPin, Plus, Printer, Search, Tags, X } from 'lucide-react'
+import { ExternalLink, History as HistoryIcon, LayoutList, MapPin, Plus, Printer, Search, Sparkles, Tags, X } from 'lucide-react'
 import { useState } from 'react'
 import { ago, cleanUrl, linkLabel, listItems, needsOrder, suggest, type Filter } from '../lib/core'
 import { back, binPath, go } from '../lib/route'
 import { useStore, type ItemEdit } from '../lib/store'
-import type { Item, Link } from '../lib/types'
-import { LocationField } from './Scan'
+import type { Item, Link, Spot } from '../lib/types'
+import { NameField, useSmartSearch } from './Name'
+import { SpotField } from './Shelves'
 import { Confirm, History, HistoryList, OffTag, OrderButtons, StatusTag, Stepper, Suggest } from './ui'
 
 // Kept while moving between pages, so going back shows the same list.
@@ -24,6 +25,7 @@ export function Inventory({ openId }: { openId?: string }) {
   }
   const chips: [Filter, string][] = [['all', 'All'], ['order', 'Need to order'], ['ordered', 'On order'], ['off', 'Off shelf'], ['deleted', 'Deleted']]
   const list = listItems(items, bins, filter, q)
+  const smart = useSmartSearch(filter === 'all' ? q : '', list)
   const selected = items.find((i) => i.id === openId)
   const choices = suggest(q, items, bins).map((s) =>
     s.kind === 'item'
@@ -32,6 +34,18 @@ export function Inventory({ openId }: { openId?: string }) {
         ? { key: 'b' + s.bin.id, title: s.bin.name || s.bin.code, detail: `Bin ${s.bin.code}`, onPick: () => go(binPath(s.bin.code)) }
         : { key: 'l' + s.location, title: s.location, detail: 'Location', onPick: () => set({ q: s.location }) }
   )
+  const row = (i: Item) => {
+    const b = bins.get(i.binId)
+    return (
+      <li key={i.id}>
+        <a href={`#/item/${i.id}`} aria-current={i.id === openId || undefined}>
+          <span className="name">{i.name}<StatusTag item={i} /><OffTag bin={b} /></span>
+          <small><MapPin /> {b?.location || 'No shelf yet'}<i>{b?.code}</i></small>
+          <span className="qty">{i.tracked ? i.qty : '–'}</span>
+        </a>
+      </li>
+    )
+  }
   return (
     <div className={'page inventory' + (openId ? ' has-open' : '')}>
       <section className="list">
@@ -44,27 +58,18 @@ export function Inventory({ openId }: { openId?: string }) {
             <button key={f} aria-pressed={filter === f} className={f === 'order' && n.order ? 'alert' : ''} onClick={() => set({ filter: f })}>{label} <span>{n[f]}</span></button>
           ))}
         </div>
-        <div className="sublinks"><a href="#/bins"><Tags /> Bins and labels</a><a href="#/history"><HistoryIcon /> All changes</a></div>
+        <div className="sublinks"><a href="#/shelves"><LayoutList /> Shelves</a><a href="#/bins"><Tags /> Bins and labels</a><a href="#/history"><HistoryIcon /> All changes</a></div>
         {!ready ? <p className="muted">Loading…</p> : !items.length ? (
           <div className="blank"><img src="icons/bin.svg" alt="" /><h1>Nothing here yet</h1><p>Add your first item, or print a sheet of bin labels first and fill the bins as you go.</p><div className="row"><a className="btn primary" href="#/new"><Plus /> Add item</a><a className="btn" href="#/bins"><Printer /> Print bin labels</a></div></div>
-        ) : !list.length ? (
+        ) : !list.length && smart.thinking ? null : !list.length && smart.more.length ? null : !list.length ? (
           <p className="muted empty">{q.trim() ? `Nothing matches “${q.trim()}”${filter === 'all' ? '' : ' in this filter'}.` : { all: 'No items.', order: 'Nothing needs ordering.', ordered: 'Nothing is on order.', off: 'Every bin is on its shelf.', deleted: 'Nothing deleted.' }[filter]}</p>
         ) : (
           <ul className="rows">
-            {list.map((i) => {
-              const b = bins.get(i.binId)
-              return (
-                <li key={i.id}>
-                  <a href={`#/item/${i.id}`} aria-current={i.id === openId || undefined}>
-                    <span className="name">{i.name}<StatusTag item={i} /><OffTag bin={b} /></span>
-                    <small><MapPin /> {b?.location || 'No location'}<i>{b?.code}</i></small>
-                    <span className="qty">{i.tracked ? i.qty : '–'}</span>
-                  </a>
-                </li>
-              )
-            })}
+            {list.map(row)}
           </ul>
         )}
+        {smart.thinking && <p className="thinking" role="status"><Sparkles /> Looking for other names…</p>}
+        {smart.more.length > 0 && <><h2 className="also"><Sparkles /> {list.length ? 'You might also mean' : 'You might mean'}</h2><ul className="rows">{smart.more.map(row)}</ul></>}
       </section>
       {openId && (
         <section className="detail" key={openId}>
@@ -93,7 +98,7 @@ function ItemDetail({ item }: { item: Item }) {
       <dl>
         <div><dt>Count</dt><dd>{item.tracked ? <Stepper item={item} /> : 'Not counted'}</dd></div>
         {item.tracked && <div><dt>Flag to order at</dt><dd>{item.min === null ? 'Only when it runs out' : `${item.min} or fewer`}</dd></div>}
-        <div><dt>Location</dt><dd className="loc">{bin?.location || 'Not set'}</dd></div>
+        <div><dt>Location</dt><dd className="loc">{bin?.location || 'No shelf yet'}</dd></div>
         <div><dt>Bin</dt><dd>{bin ? <a href={'#/' + binPath(bin.code)}>{bin.code}{bin.name && ` · ${bin.name}`}</a> : 'None'}</dd></div>
       </dl>
       <div className="row"><OrderButtons item={item} /></div>
@@ -125,7 +130,10 @@ export function ItemForm({ item, startBin }: { item?: Item; startBin?: string })
   const [min, setMin] = useState(item?.min == null ? '' : String(item.min))
   const [binId, setBinId] = useState(first?.id ?? '')
   const [binText, setBinText] = useState('')
-  const [location, setLocation] = useState(first?.location ?? '')
+  const { shelves } = useStore()
+  // Starts on the shelf used last, since bins are usually filled a shelf at a time. The row is always picked.
+  const lastShelf = shelves.get(localStorage.getItem('dorna-shelf') ?? '')
+  const [spot, setSpot] = useState<Spot>(first?.shelf ? { shelf: first.shelf, row: first.row } : { shelf: !item && lastShelf && !lastShelf.deleted ? lastShelf.id : '', row: 0 })
   const [links, setLinks] = useState<Link[]>(item?.links.length ? item.links : [{ label: '', url: '' }])
   const [notes, setNotes] = useState(item?.notes ?? '')
   const [error, setError] = useState('')
@@ -139,11 +147,13 @@ export function ItemForm({ item, startBin }: { item?: Item; startBin?: string })
     .map((b) => ({ b, inside: inBin(b.id) }))
     .filter(({ b, inside }) => `${b.code} ${b.name} ${b.location} ${inside}`.toLowerCase().includes(q))
     .sort((x, y) => x.b.code.localeCompare(y.b.code, undefined, { numeric: true }))
-    .map(({ b, inside }) => ({ key: b.id, title: b.code, detail: [b.name || inside || 'Empty', b.location].filter(Boolean).join(' · '), onPick: () => { setBinId(b.id); setLocation(b.location); setBinText('') } }))
+    .map(({ b, inside }) => ({ key: b.id, title: b.code, detail: [b.name || inside || 'Empty', b.location].filter(Boolean).join(' · '), onPick: () => { setBinId(b.id); if (b.shelf) setSpot({ shelf: b.shelf, row: b.row }); setBinText('') } }))
 
   const save = async () => {
     if (!name.trim()) return setError('Give the item a name.')
     if (binText.trim()) return setError('Pick a bin from the list, or clear that box to make a new one.')
+    // An older bin without a shelf can still be edited; anything new needs its place.
+    if ((!item || spot.shelf || !bin) && (!spot.shelf || !spot.row)) return setError('Pick the shelf and row it goes on.')
     const clean: Link[] = []
     for (const l of links) {
       if (!l.url.trim()) continue
@@ -153,10 +163,10 @@ export function ItemForm({ item, startBin }: { item?: Item; startBin?: string })
     }
     setBusy(true)
     try {
-      const where = location.trim()
       let b = bin
-      if (!b) [b] = await createBins({ count: 1 }, { name: '', location: where })
-      else if (where !== b.location) editBin(b, { name: b.name, location: where })
+      if (!b) [b] = await createBins({ count: 1 }, { name: '', ...spot })
+      else if (spot.shelf && (spot.shelf !== b.shelf || spot.row !== b.row)) editBin(b, { name: b.name, ...spot })
+      if (spot.shelf) localStorage.setItem('dorna-shelf', spot.shelf)
       // While editing, the count is only taken from here when counting is being turned on.
       const v: ItemEdit = { name: name.trim(), binId: b.id, tracked, qty: item?.tracked || !tracked ? (item?.qty ?? 0) : Number(qty) || 0, min: tracked && min !== '' ? Number(min) : null, links: clean, notes: notes.trim() }
       if (item) editItem(item, v)
@@ -173,7 +183,7 @@ export function ItemForm({ item, startBin }: { item?: Item; startBin?: string })
     <div className="page narrow">
       <h1>{item ? 'Edit item' : 'Add item'}</h1>
       <form className="form" onSubmit={(e) => { e.preventDefault(); void save() }}>
-        <label className="field">Name<input value={name} maxLength={200} autoFocus={!item} onChange={(e) => setName(e.target.value)} placeholder="M3 × 10 socket head screws" /></label>
+        <NameField value={name} onChange={setName} item={item} autoFocus={!item} />
         <label className="check"><input type="checkbox" checked={tracked} onChange={(e) => setTracked(e.target.checked)} /><span>Keep a count<small>Turn off for things nobody counts, like loose screws. You can still request more.</small></span></label>
         {tracked && (
           <div className="two">
@@ -183,7 +193,7 @@ export function ItemForm({ item, startBin }: { item?: Item; startBin?: string })
         )}
         <div className="field"><span>Bin</span>
           {bin ? (
-            <div className="picked"><b>{bin.code}</b> {bin.name || inBin(bin.id) || 'Empty'}<button type="button" className="textlink" onClick={() => { setBinId(''); setLocation('') }}>Change</button></div>
+            <div className="picked"><b>{bin.code}</b> {bin.name || inBin(bin.id) || 'Empty'}<button type="button" className="textlink" onClick={() => { setBinId('') }}>Change</button></div>
           ) : (
             <>
               <Suggest label="Bin" value={binText} onChange={setBinText} choices={choices} openOnFocus placeholder="Search for an existing bin" />
@@ -191,7 +201,7 @@ export function ItemForm({ item, startBin }: { item?: Item; startBin?: string })
             </>
           )}
         </div>
-        <div className="field"><span>Location</span><LocationField value={location} onChange={setLocation} />{bin && <small>This moves the whole bin.</small>}</div>
+        <div className="field"><SpotField value={spot} onChange={setSpot} />{bin && !!inBin(bin.id) && <small>Changing this moves the whole bin.</small>}</div>
         <fieldset className="field"><legend>Where to buy</legend>
           {links.map((l, n) => (
             <div className="linkrow" key={n}>

@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { Minus, Plus, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ago, needsOrder, statusOf } from '../lib/core'
@@ -121,13 +122,15 @@ export function Dialog({ title, onClose, children }: { title: string; onClose():
   useEffect(() => {
     ref.current?.showModal()
   }, [])
-  return (
+  // Outside the page, so a dialog opened from a form isn't part of that form.
+  return createPortal(
     <dialog ref={ref} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose() }} onPointerDown={(e) => void (outside.current = e.target === ref.current)} onClick={(e) => outside.current && e.target === ref.current && onClose()}>
       <div className="dialog">
         <header><h2>{title}</h2><button className="icon" onClick={onClose} aria-label="Close"><X /></button></header>
         {children}
       </div>
-    </dialog>
+    </dialog>,
+    document.body
   )
 }
 

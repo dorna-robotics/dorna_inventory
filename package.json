@@ -12,6 +12,7 @@
     "release": "node scripts/release.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "bwip-js": "^4.11.4",
     "firebase": "^13.5.1",
     "lucide-react": "^1.96.0",
