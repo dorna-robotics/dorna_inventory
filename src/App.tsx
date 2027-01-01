@@ -1,10 +1,10 @@
 import { ArrowLeft, CloudOff, History, LayoutList, Package, RefreshCw, ScanLine, Sparkles, Tags } from 'lucide-react'
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { AllChanges, Inventory, ItemForm } from './components/Inventory'
 import { BinPage, Scan } from './components/Scan'
 import { Shelves } from './components/Shelves'
 import { Dialog } from './components/ui'
-import { needsOrder } from './lib/core'
+import { binIdOf, needsOrder } from './lib/core'
 import { back, go, useRoute } from './lib/route'
 import { cleanName, useStore } from './lib/store'
 import { installUpdate, useUpdateReady } from './lib/updates'
@@ -18,13 +18,26 @@ const Labels = lazy(() => import('./components/Labels').then((m) => ({ default: 
 const PARTS = [['inventory', 'Items', Package], ['shelves', 'Shelves', LayoutList], ['bins', 'Bins', Tags], ['history', 'Changes', History]] as const
 
 export default function App() {
-  const { me, joined, items, synced, online, ready, problem } = useStore()
+  const { me, joined, items, bins, synced, online, ready, problem } = useStore()
   const r = useRoute()
   const update = useUpdateReady()
   const [updating, setUpdating] = useState(false)
   const [who, setWho] = useState(false)
   const [chat, setChat] = useState(false)
   const [chatUsed, setChatUsed] = useState(false)
+  // Ctrl+P on an item or bin prints its label, not a picture of the page.
+  const showing = r.page === 'item' ? items.find((i) => i.id === r.arg)?.binId : r.page === 'bin' ? binIdOf(r.arg) : undefined
+  const label = showing && bins.get(showing) && !bins.get(showing)!.deleted ? showing : undefined
+  useEffect(() => {
+    if (!label) return
+    const f = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'p') return
+      e.preventDefault()
+      go(`labels?bins=${encodeURIComponent(label)}&print`)
+    }
+    addEventListener('keydown', f)
+    return () => removeEventListener('keydown', f)
+  }, [label])
   if (!me || !joined) return <div className="welcome"><img src="icons/icon-192.png" alt="" /><h1>Dorna Inventory</h1><WhoForm /></div>
 
   const inScan = r.page === 'scan' || r.page === 'bin'
@@ -65,7 +78,7 @@ export default function App() {
             : r.page === 'new' ? (ready ? <ItemForm startBin={r.params.get('bin') ?? undefined} /> : loading)
             : r.page === 'edit' ? (item ? <ItemForm key={item.id} item={item} /> : loading)
             : r.page === 'bins' ? <Bins />
-            : r.page === 'labels' ? <Labels ids={(r.params.get('bins') ?? '').split(',').filter(Boolean)} />
+            : r.page === 'labels' ? <Labels ids={(r.params.get('bins') ?? '').split(',').filter(Boolean)} auto={r.params.has('print')} />
             : r.page === 'shelves' ? <Shelves />
             : r.page === 'history' ? <AllChanges />
             : <Inventory openId={r.page === 'item' ? r.arg : undefined} />}

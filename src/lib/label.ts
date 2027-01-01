@@ -143,8 +143,9 @@ export async function pdf(labels: HTMLCanvasElement[], name: string): Promise<Fi
     put('endobj\n')
   }
   const [w, h] = [LABEL.w * 72, LABEL.h * 72]
-  put('%PDF-1.4\n')
-  object(1, '<< /Type /Catalog /Pages 2 0 R >>')
+  put('%PDF-1.7\n')
+  // Tells print windows: actual size, the paper this size, one side.
+  object(1, '<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None /PickTrayByPDFSize true /Duplex /Simplex >> >>')
   object(2, `<< /Type /Pages /Count ${labels.length} /Kids [${labels.map((_, n) => `${3 + n * 3} 0 R`).join(' ')}] >>`)
   for (const [n, c] of labels.entries()) {
     const rgba = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data

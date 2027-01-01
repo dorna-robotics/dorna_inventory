@@ -1,5 +1,5 @@
 import { Download, LayoutList, MapPin, Plus, Printer } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { drawLabel, hand, LABEL, pdf, png } from '../lib/label'
 import { binPath, go } from '../lib/route'
@@ -68,7 +68,8 @@ export function Bins() {
   )
 }
 
-export function Labels({ ids }: { ids: string[] }) {
+/** `auto` opens the print window by itself, for Ctrl+P on an item or bin. */
+export function Labels({ ids, auto }: { ids: string[]; auto?: boolean }) {
   const { bins, items, ready, noteLabels, toast } = useStore()
   const [labels, setLabels] = useState<{ bin: Bin; canvas: HTMLCanvasElement; src: string }[] | null>(null)
   const [busy, setBusy] = useState(false)
@@ -91,6 +92,22 @@ export function Labels({ ids }: { ids: string[] }) {
     document.head.append(st)
     return () => st.remove()
   }, [])
+  // However printing starts (the button, Ctrl+P or the browser's menu), it goes in the history.
+  const note = useRef(() => undefined as unknown)
+  note.current = () => noteLabels(chosen, 'printed')
+  useEffect(() => {
+    const f = () => note.current()
+    addEventListener('beforeprint', f)
+    return () => removeEventListener('beforeprint', f)
+  }, [])
+  const drawn = !!labels?.length
+  useEffect(() => {
+    if (!auto || !drawn) return
+    // Once only: going back or reloading shouldn't print again.
+    go('labels?bins=' + ids.map(encodeURIComponent).join(','), true)
+    void Promise.all([...document.querySelectorAll<HTMLImageElement>('#print img')].map((i) => i.decode().catch(() => undefined))).then(() => print())
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auto, drawn])
   const name = chosen.length === 1 ? `Dorna label ${chosen[0].code}` : `Dorna labels ${chosen[0]?.code} to ${chosen[chosen.length - 1]?.code}`
   const give = async (how: string, files: () => Promise<File[]>) => {
     setBusy(true)
@@ -107,12 +124,23 @@ export function Labels({ ids }: { ids: string[] }) {
     <div className="page labels">
       <section className="labelset">
         <h1>Print {chosen.length === 1 ? 'label' : `${chosen.length} labels`}</h1>
-        <button className="btn primary big" disabled={off} onClick={() => { noteLabels(chosen, 'printed'); print() }}><Printer /> Print</button>
+        <button className="btn primary big" disabled={off} onClick={() => print()}><Printer /> Print</button>
         <div className="two">
           <button className="btn" disabled={off} onClick={() => give('saved a PDF of', async () => [await pdf(labels!.map((l) => l.canvas), name)])}><Download /> Save PDF</button>
           <button className="btn" disabled={off} onClick={() => give('saved a PNG of', () => Promise.all(labels!.map((l) => png(l.canvas, `Dorna label ${l.bin.code}`))))}><Download /> Save PNG</button>
         </div>
-        <p className="muted">For 2⅛ × 1 in labels. In the print window, set scale to 100% and margins to none.</p>
+        <p className="muted">For 2⅛ × 1 in labels. Ctrl+P works too, here or on any item or bin.</p>
+        <details className="fold">
+          <summary>Wrong size, or asking for settings every time?</summary>
+          <div className="setup">
+            <p>Each computer needs the label size saved once. After that, just print.</p>
+            <h2>Windows</h2>
+            <ol><li>Open <b>Settings → Bluetooth & devices → Printers & scanners</b> and pick the label printer.</li><li>Open <b>Printing preferences</b>.</li><li>Set the paper or label size to <b>2.125 × 1 in</b> (make a new size if it isn’t listed) and save.</li></ol>
+            <h2>Mac</h2>
+            <ol><li>Press <b>Print</b> here and pick the label printer. In Chrome, choose <b>Print using system dialog</b>.</li><li>Under <b>Paper Size</b>, choose <b>Manage Custom Sizes</b> and add <b>2.125 × 1 in</b> with margins of 0.</li><li>Under <b>Presets</b>, save the current settings.</li></ol>
+            <p>Then use the <b>Print</b> button instead of the PDF. If the print window still shows them, scale is 100% and margins are none.</p>
+          </div>
+        </details>
         <a className="btn" href="#/new"><Plus /> Add another item</a>
       </section>
       <section className="preview" aria-label="Preview">
