@@ -115,7 +115,7 @@ function ItemDetail({ item }: { item: Item }) {
         {bin && <a className="btn" href={`#/labels?bins=${encodeURIComponent(bin.id)}`}><Printer /> Print label</a>}
         {!item.deleted && <button className="btn danger" onClick={() => setDeleting(true)}>Delete</button>}
       </div>
-      <History where={{ itemId: item.id }} />
+      <History where={{ itemId: item.id, shelf: bin && { binId: bin.id, since: item.created } }} />
       {deleting && <Confirm title={`Delete ${item.name}?`} text="It moves to the Deleted filter, where anyone can restore it." ok="Delete" onOk={() => { setItemDeleted(item, true); toast('Deleted.'); go('inventory') }} onClose={() => setDeleting(false)} />}
     </>
   )

@@ -66,7 +66,7 @@ export function localBackend(): Backend {
       save()
       return made
     },
-    history: (w, limit, cb) => sub(() => cb(db.log.filter((l) => (!w.itemId || l.itemId === w.itemId) && (!w.binId || l.binId === w.binId)).slice(0, limit))),
+    history: (w, limit, cb) => sub(() => cb(db.log.filter((l) => (!w.itemId || l.itemId === w.itemId) && (!w.binId || l.binId === w.binId) && (!w.binOnly || !l.itemId)).slice(0, limit))),
     readHistory: async (w, limit) => db.log.filter((l) => !w.itemId || l.itemId === w.itemId).slice(0, limit),
     aiKey: (cb) => sub(() => cb(db.key ?? '')),
     async saveAiKey(key) {

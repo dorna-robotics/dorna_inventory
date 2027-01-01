@@ -102,7 +102,8 @@ export interface Backend {
   commit(ops: Op[], log: LogEntry[]): Promise<void>
   /** Reserves bin barcodes so two people can never get the same one. Needs a connection. */
   createBins(want: { count: number } | { code: string }, bin: Pick<Bin, 'name' | 'shelf' | 'row'>, log: (made: Bin[]) => LogEntry): Promise<Bin[]>
-  history(where: { itemId?: string; binId?: string }, limit: number, cb: (l: LogEntry[]) => void): () => void
+  /** `binOnly` leaves out changes to the items inside the bin. */
+  history(where: { itemId?: string; binId?: string; binOnly?: boolean }, limit: number, cb: (l: LogEntry[]) => void): () => void
   /** The same, read once and straight from the server when online, for adding up. */
   readHistory(where: { itemId?: string }, limit: number): Promise<LogEntry[]>
   /** The team's key for Claude, or '' if nobody has added one. */

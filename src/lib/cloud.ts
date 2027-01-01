@@ -117,7 +117,7 @@ export function cloudBackend(code: string): Backend {
       })
     },
     history(w, limit, cb) {
-      const q = w.itemId ? query(log, where('itemId', '==', w.itemId), max(limit)) : w.binId ? query(log, where('binId', '==', w.binId), max(limit)) : query(log, max(limit))
+      const q = w.itemId ? query(log, where('itemId', '==', w.itemId), max(limit)) : w.binId ? query(log, where('binId', '==', w.binId), ...(w.binOnly ? [where('itemId', '==', '')] : []), max(limit)) : query(log, max(limit))
       return onSnapshot(q, (r) => cb(r.docs.map((d) => ({ ...(d.data() as LogEntry), id: d.id }))), () => cb([]))
     },
     async readHistory(w, limit) {

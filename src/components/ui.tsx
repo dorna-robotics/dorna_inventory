@@ -260,12 +260,22 @@ export function Suggest({ value, onChange, choices, placeholder, label, icon, on
   )
 }
 
-export function HistoryList({ where, limit = 60, names, onShown }: { where: { itemId?: string; binId?: string }; limit?: number; names?: boolean; onShown?(n: number): void }) {
+interface Where { itemId?: string; binId?: string; /** For an item: also when its bin came off or went back on the shelf, since the item was added. */ shelf?: { binId: string; since: number } }
+
+export function HistoryList({ where, limit = 60, names, onShown }: { where: Where; limit?: number; names?: boolean; onShown?(n: number): void }) {
   const { history } = useStore()
-  const [log, setLog] = useState<LogEntry[] | null>(null)
+  const [own, setLog] = useState<LogEntry[] | null>(null)
+  const [moves, setMoves] = useState<LogEntry[]>([])
   const { itemId, binId } = where
+  const shelfBin = where.shelf?.binId
+  const since = where.shelf?.since ?? 0
   useEffect(() => history({ itemId, binId }, limit, (l) => { setLog(l); onShown?.(l.length) }), [history, itemId, binId, limit, onShown])
-  if (!log) return <p className="muted">Loading…</p>
+  useEffect(() => {
+    setMoves([])
+    if (shelfBin) return history({ binId: shelfBin, binOnly: true }, 200, (l) => setMoves(l.filter((x) => (x.kind === 'off' || x.kind === 'on') && x.t >= since)))
+  }, [history, shelfBin, since])
+  if (!own) return <p className="muted">Loading…</p>
+  const log = moves.length ? [...own, ...moves].sort((a, b) => b.t - a.t) : own
   if (!log.length) return <p className="muted">No changes yet.</p>
   return (
     <ul className="history">
@@ -279,7 +289,7 @@ export function HistoryList({ where, limit = 60, names, onShown }: { where: { it
   )
 }
 /** Tucked away until someone wants to know who changed what. */
-export function History({ where, names }: { where: { itemId?: string; binId?: string }; names?: boolean }) {
+export function History({ where, names }: { where: Where; names?: boolean }) {
   const [open, setOpen] = useState(false)
   return (
     <details className="fold" onToggle={(e) => setOpen(e.currentTarget.open)}>
