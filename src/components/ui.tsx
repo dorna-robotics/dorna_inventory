@@ -88,15 +88,14 @@ export function StatusTag({ item }: { item: Item }) {
 }
 export const OffTag = ({ bin }: { bin?: Bin }) => (bin?.off ? <span className="tag off">Off shelf</span> : null)
 
-/** Request more → Mark ordered → It arrived. */
+/** Request more → Mark ordered → Refilled. Things nobody counts can be marked refilled any time, so refills are still on record. */
 export function OrderButtons({ item, small }: { item: Item; small?: boolean }) {
-  const { request, order, arrived, cancelRequest, toast } = useStore()
-  const [ask, setAsk] = useState<'request' | 'arrived' | null>(null)
+  const { request, order, refilled, cancelRequest, toast } = useStore()
+  const [ask, setAsk] = useState<'request' | 'refilled' | null>(null)
   return (
     <>
-      {item.ordered ? (
-        <button className="btn" onClick={() => (item.tracked ? setAsk('arrived') : arrived(item, 0))}>It arrived</button>
-      ) : item.request && small ? (
+      {(item.ordered || needsOrder(item) || !item.tracked) && <button className={'btn' + (item.ordered ? ' primary' : '')} onClick={() => setAsk('refilled')}>Refilled</button>}
+      {item.ordered ? null : item.request && small ? (
         <button className="btn" onClick={() => cancelRequest(item)}>Cancel request</button>
       ) : (
         <>
@@ -111,7 +110,7 @@ export function OrderButtons({ item, small }: { item: Item; small?: boolean }) {
           toast('Requested. It’s at the top of Inventory.')
         }} />
       )}
-      {ask === 'arrived' && <Ask title={`${item.name} arrived`} label="How many came in?" ok="Add to count" number onClose={() => setAsk(null)} onOk={(v) => arrived(item, Number(v) || 0)} />}
+      {ask === 'refilled' && <Refill item={item} onClose={() => setAsk(null)} onOk={(added, count) => { refilled(item, added, count); toast('Refill noted.') }} />}
     </>
   )
 }
@@ -134,6 +133,28 @@ export function Dialog({ title, onClose, children }: { title: string; onClose():
   )
 }
 
+/** Marks a refill. For a counted item the count has to be right before it's saved. */
+function Refill({ item, onOk, onClose }: { item: Item; onOk(added: number, count: number): void; onClose(): void }) {
+  const [added, setAdded] = useState('')
+  const [count, setCount] = useState<string | null>(null) // null until someone corrects it by hand
+  const digits = (s: string) => s.replace(/\D/g, '').slice(0, 7)
+  const now = count ?? (added ? String(item.qty + Number(added)) : '')
+  if (!item.tracked)
+    return <Confirm title={`Refilled ${item.name}?`} text="This goes in the history and clears any request or order." ok="Refilled" safe onOk={() => onOk(0, 0)} onClose={onClose} />
+  return (
+    <Dialog title={`Refilled ${item.name}`} onClose={onClose}>
+      <form onSubmit={(e) => { e.preventDefault(); onOk(added ? Number(added) : Math.max(0, Number(now) - item.qty), Number(now)); onClose() }}>
+        <div className="two">
+          <label className="field">How many did you add?<input autoFocus inputMode="numeric" value={added} onChange={(e) => setAdded(digits(e.target.value))} /></label>
+          <label className="field">Count now<input inputMode="numeric" value={now} onChange={(e) => setCount(digits(e.target.value))} /></label>
+        </div>
+        <p className="newcount"><b>Make sure the count matches what’s in the bin.</b> It was {item.qty} before this refill. If the new count is off, fix it here.</p>
+        <div className="row end"><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!now}>Save refill</button></div>
+      </form>
+    </Dialog>
+  )
+}
+
 export function Ask({ title, label, ok, number, onOk, onClose }: { title: string; label: string; ok: string; number?: boolean; onOk(v: string): void; onClose(): void }) {
   const [v, setV] = useState('')
   return (
@@ -148,11 +169,11 @@ export function Ask({ title, label, ok, number, onOk, onClose }: { title: string
   )
 }
 
-export function Confirm({ title, text, ok, onOk, onClose }: { title: string; text: string; ok: string; onOk(): void; onClose(): void }) {
+export function Confirm({ title, text, ok, safe, onOk, onClose }: { title: string; text: string; ok: string; safe?: boolean; onOk(): void; onClose(): void }) {
   return (
     <Dialog title={title} onClose={onClose}>
       <p>{text}</p>
-      <div className="row end"><button className="btn" onClick={onClose}>Cancel</button><button className="btn danger" onClick={() => { onOk(); onClose() }}>{ok}</button></div>
+      <div className="row end"><button className="btn" onClick={onClose}>Cancel</button><button className={'btn ' + (safe ? 'primary' : 'danger')} onClick={() => { onOk(); onClose() }}>{ok}</button></div>
     </Dialog>
   )
 }
@@ -239,11 +260,11 @@ export function Suggest({ value, onChange, choices, placeholder, label, icon, on
   )
 }
 
-export function HistoryList({ where, limit = 60, names }: { where: { itemId?: string; binId?: string }; limit?: number; names?: boolean }) {
+export function HistoryList({ where, limit = 60, names, onShown }: { where: { itemId?: string; binId?: string }; limit?: number; names?: boolean; onShown?(n: number): void }) {
   const { history } = useStore()
   const [log, setLog] = useState<LogEntry[] | null>(null)
   const { itemId, binId } = where
-  useEffect(() => history({ itemId, binId }, limit, setLog), [history, itemId, binId, limit])
+  useEffect(() => history({ itemId, binId }, limit, (l) => { setLog(l); onShown?.(l.length) }), [history, itemId, binId, limit, onShown])
   if (!log) return <p className="muted">Loading…</p>
   if (!log.length) return <p className="muted">No changes yet.</p>
   return (
@@ -251,7 +272,7 @@ export function HistoryList({ where, limit = 60, names }: { where: { itemId?: st
       {log.map((l) => (
         <li key={l.id}>
           <b>{l.by}</b> {l.text}
-          <small>{names && l.name && (l.itemId ? <a href={`#/item/${l.itemId}`}>{l.name}</a> : <a href={`#/bin/${l.binId}`}>{l.name}</a>)}{names && l.name && ' · '}{ago(l.t)}</small>
+          <small>{names && l.name && (l.itemId ? <a href={`#/item/${l.itemId}`}>{l.name}</a> : l.binId ? <a href={`#/bin/${l.binId}`}>{l.name}</a> : l.name)}{names && l.name && ' · '}{ago(l.t)} · {new Date(l.t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</small>
         </li>
       ))}
     </ul>

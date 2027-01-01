@@ -113,7 +113,7 @@ function ItemDetail({ item }: { item: Item }) {
         <a className="btn" href={`#/edit/${item.id}`}>Edit item</a>
         {bin && <button className="btn" onClick={() => setOff(bin, !bin.off)}>{bin.off ? 'Put bin back on shelf' : 'Take bin off shelf'}</button>}
         {bin && <a className="btn" href={`#/labels?bins=${encodeURIComponent(bin.id)}`}><Printer /> Print label</a>}
-        {!item.deleted && <button className="btn quiet" onClick={() => setDeleting(true)}>Delete</button>}
+        {!item.deleted && <button className="btn danger" onClick={() => setDeleting(true)}>Delete</button>}
       </div>
       <History where={{ itemId: item.id }} />
       {deleting && <Confirm title={`Delete ${item.name}?`} text="It moves to the Deleted filter, where anyone can restore it." ok="Delete" onOk={() => { setItemDeleted(item, true); toast('Deleted.'); go('inventory') }} onClose={() => setDeleting(false)} />}
@@ -222,11 +222,12 @@ export function ItemForm({ item, startBin }: { item?: Item; startBin?: string })
 
 export function AllChanges() {
   const [limit, setLimit] = useState(100)
+  const [shown, setShown] = useState(0)
   return (
     <div className="page narrow">
       <h1>All changes</h1>
-      <HistoryList where={{}} limit={limit} names />
-      {limit < 1000 && <button className="btn" onClick={() => setLimit(limit + 200)}>Show older</button>}
+      <HistoryList where={{}} limit={limit} names onShown={setShown} />
+      {shown >= limit && <button className="btn" onClick={() => setLimit(limit + 200)}>Show older</button>}
     </div>
   )
 }

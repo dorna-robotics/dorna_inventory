@@ -10,10 +10,10 @@ export interface World {
   bins: Map<string, Bin>
   shelves: Map<string, Shelf>
   history(where: { itemId?: string }, limit: number): Promise<LogEntry[]>
-  adjust(i: Item, by: number): void
+  adjust(i: Item, by: number, via?: string): void
   count(i: Item, to: number): void
-  request(i: Item, note: string): void
-  order(i: Item): void
+  request(i: Item, note: string, via?: string): void
+  order(i: Item, via?: string): void
 }
 
 /** What's shown in the panel. */
@@ -42,13 +42,14 @@ export const TOOLS: BetaTool[] = [
   { name: 'request_more', description: 'Flag an item as needing to be ordered. The person approves it first.', input_schema: obj({ item_id: id, note: { type: 'string', description: 'How many or anything else, or empty' } }, ['item_id', 'note']) },
   { name: 'mark_ordered', description: 'Mark that an item has been ordered. The person approves it first.', input_schema: obj({ item_id: id }, ['item_id']) }
 ].map((t) => ({ ...t, strict: true })) as BetaTool[]
+const VIA = ' (with Ask AI)'
 const CHANGES = new Set(['change_count', 'request_more', 'mark_ordered'])
 
 const SYSTEM = `You are the assistant inside Dorna Inventory, the app Dorna Robotics uses to track parts in labeled bins on shelves. People ask you what they have, where it is, what to order, and what has been used.
 
 - Look things up with your tools before answering. Every count, place and total you give must come from a tool result in this chat. If the data doesn't say, say so.
 - Items marked "not counted" are things like loose screws that nobody counts. Say they aren't counted rather than giving a number.
-- "Refilled" means pieces were added or an order arrived.
+- "Refilled" means someone added pieces or marked the item refilled.
 - Say where things are as shelf and row, with the bin code.
 - Keep answers short and plain. Use a short list when there are several items. No tables or headings. Link every item you mention like this: [M3 x 12mm SH](#/item/ITEM_ID).
 - Only change something when the person asks for it. The app shows them an approval card, so call the tool directly instead of asking for permission in words. If they decline, don't try again unless they ask.
@@ -161,14 +162,14 @@ export async function runTool(w: World, name: string, input: Input): Promise<str
       const by = input.change ?? 0
       if (!i.tracked) throw new Error('That item isn’t counted.')
       if (!by || i.qty + by < 0) throw new Error(`Can't do that: there are ${i.qty}.`)
-      w.adjust(i, by)
+      w.adjust(i, by, VIA)
       return `Done. The count is now ${i.qty + by}.`
     }
     case 'request_more':
-      w.request(find(w, input.item_id), (input.note ?? '').slice(0, 300))
+      w.request(find(w, input.item_id), (input.note ?? '').slice(0, 300), VIA)
       return 'Done. It’s flagged to order.'
     case 'mark_ordered':
-      w.order(find(w, input.item_id))
+      w.order(find(w, input.item_id), VIA)
       return 'Done. It’s marked as on order.'
     default:
       throw new Error('No such tool.')

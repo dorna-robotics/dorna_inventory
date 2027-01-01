@@ -1,8 +1,7 @@
-import { code128, drawingSVG, qrcode } from 'bwip-js/browser'
-import { LayoutList, MapPin, Plus, Printer } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { Download, LayoutList, MapPin, Plus, Printer } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { PUBLIC_URL } from '../config'
+import { drawLabel, hand, LABEL, pdf, png } from '../lib/label'
 import { binPath, go } from '../lib/route'
 import { useStore } from '../lib/store'
 import type { Bin, Spot } from '../lib/types'
@@ -69,87 +68,57 @@ export function Bins() {
   )
 }
 
-interface Size { name: string; w: number; h: number; page?: { w: number; h: number; cols: number; rows: number; left: number; top: number; dx: number; dy: number } }
-const SIZES: Record<string, Size> = {
-  s30: { name: 'Letter sheet, 30 labels (2⅝ × 1 in, Avery 5160)', w: 2.625, h: 1, page: { w: 8.5, h: 11, cols: 3, rows: 10, left: 0.1875, top: 0.5, dx: 2.75, dy: 1 } },
-  s10: { name: 'Letter sheet, 10 labels (4 × 2 in, Avery 5163)', w: 4, h: 2, page: { w: 8.5, h: 11, cols: 2, rows: 5, left: 0.15625, top: 0.5, dx: 4.1875, dy: 2 } },
-  small: { name: 'Label printer, 2⅛ × 1 in', w: 2.125, h: 1 },
-  roll: { name: 'Label printer, 2¼ × 1¼ in', w: 2.25, h: 1.25 },
-  custom: { name: 'Label printer, other size', w: 3, h: 1 }
-}
-interface Settings { size: string; w: string; h: string; kind: 'barcode' | 'qr'; text: boolean; place: boolean }
-const saved = (): Settings => ({ size: 's30', w: '3', h: '1', kind: 'barcode', text: true, place: true, ...JSON.parse(localStorage.getItem('dorna-labels') ?? '{}') })
-
 export function Labels({ ids }: { ids: string[] }) {
-  const { bins, items } = useStore()
-  const [s, setS] = useState(saved)
-  const [copies, setCopies] = useState('1')
-  const [skip, setSkip] = useState('0')
-  const set = (v: Partial<Settings>) => setS((o) => { const n = { ...o, ...v }; localStorage.setItem('dorna-labels', JSON.stringify(n)); return n })
-  const inches = (v: string, d: number) => Math.min(8, Math.max(0.5, Number(v) || d))
-  const base = SIZES[s.size] ?? SIZES.s30
-  const size: Size = s.size === 'custom' ? { ...base, w: inches(s.w, 3), h: inches(s.h, 1) } : base
+  const { bins, items, ready, noteLabels, toast } = useStore()
+  const [labels, setLabels] = useState<{ bin: Bin; canvas: HTMLCanvasElement; src: string }[] | null>(null)
+  const [busy, setBusy] = useState(false)
   const chosen = ids.map((i) => bins.get(i)).filter((b): b is Bin => !!b)
-  const per = size.page ? size.page.cols * size.page.rows : 1
-  const list: (Bin | null)[] = [...Array<null>(size.page ? Math.min(per - 1, Number(skip) || 0) : 0).fill(null), ...chosen.flatMap((b) => Array<Bin>(Math.min(20, Math.max(1, Number(copies) || 1))).fill(b))]
-  const pages: (Bin | null)[][] = []
-  for (let i = 0; i < list.length; i += per) pages.push(list.slice(i, i + per))
-  const paper = size.page ?? size
-  const what = (b: Bin) => b.name || items.filter((i) => i.binId === b.id && !i.deleted).map((i) => i.name).join(', ')
-
-  const sheets = pages.map((p, n) => (
-    <div className="sheet" key={n} style={{ width: `${paper.w}in`, height: `${paper.h}in` }}>
-      {p.map((b, i) => b && (
-        <div key={i} className="slot" style={{ width: `${size.w}in`, height: `${size.h}in`, left: size.page ? `${size.page.left + (i % size.page.cols) * size.page.dx}in` : 0, top: size.page ? `${size.page.top + Math.floor(i / size.page.cols) * size.page.dy}in` : 0 }}>
-          <Label bin={b} kind={s.kind} h={size.h} text={s.text ? what(b) : ''} place={s.place ? b.location : ''} />
-        </div>
-      ))}
-    </div>
-  ))
+  const what = (b: Bin) => b.name || items.filter((i) => i.binId === b.id && !i.deleted).map((i) => i.name).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).join(', ')
+  // Drawn again only when something printed on them changes.
+  const key = JSON.stringify(chosen.map((b) => [b.id, what(b), b.location]))
+  useEffect(() => {
+    let current = true
+    void Promise.all(chosen.map(async (bin) => {
+      const canvas = await drawLabel(bin, what(bin))
+      return { bin, canvas, src: canvas.toDataURL() }
+    })).then((l) => current && setLabels(l))
+    return () => void (current = false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
   useEffect(() => {
     const st = document.createElement('style')
-    st.textContent = `@page { size: ${paper.w}in ${paper.h}in; margin: 0 }`
+    st.textContent = `@page { size: ${LABEL.w}in ${LABEL.h}in; margin: 0 }`
     document.head.append(st)
     return () => st.remove()
-  }, [paper.w, paper.h])
+  }, [])
+  const name = chosen.length === 1 ? `Dorna label ${chosen[0].code}` : `Dorna labels ${chosen[0]?.code} to ${chosen[chosen.length - 1]?.code}`
+  const give = async (how: string, files: () => Promise<File[]>) => {
+    setBusy(true)
+    try {
+      await hand(await files())
+      noteLabels(chosen, how)
+    } catch (e) {
+      toast(`That didn’t work: ${(e as Error).message}`)
+    }
+    setBusy(false)
+  }
+  const off = busy || !labels?.length
   return (
     <div className="page labels">
       <section className="labelset">
         <h1>Print {chosen.length === 1 ? 'label' : `${chosen.length} labels`}</h1>
-        <label className="field">Label size<select value={s.size} onChange={(e) => set({ size: e.target.value })}>{Object.entries(SIZES).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}</select></label>
-        {s.size === 'custom' && <div className="two"><label className="field">Width (in)<input inputMode="decimal" value={s.w} onChange={(e) => set({ w: e.target.value })} /></label><label className="field">Height (in)<input inputMode="decimal" value={s.h} onChange={(e) => set({ h: e.target.value })} /></label></div>}
-        <label className="field">Code<select value={s.kind} onChange={(e) => set({ kind: e.target.value as Settings['kind'] })}><option value="barcode">Barcode</option><option value="qr">QR code (any phone camera can open it)</option></select></label>
-        <label className="check"><input type="checkbox" checked={s.text} onChange={(e) => set({ text: e.target.checked })} /><span>Show what’s inside</span></label>
-        <label className="check"><input type="checkbox" checked={s.place} onChange={(e) => set({ place: e.target.checked })} /><span>Show the location</span></label>
+        <button className="btn primary big" disabled={off} onClick={() => { noteLabels(chosen, 'printed'); print() }}><Printer /> Print</button>
         <div className="two">
-          <label className="field">Copies of each<input inputMode="numeric" value={copies} onChange={(e) => setCopies(e.target.value.replace(/\D/g, '').slice(0, 2))} /></label>
-          {size.page && <label className="field">Labels already used on sheet<input inputMode="numeric" value={skip} onChange={(e) => setSkip(e.target.value.replace(/\D/g, '').slice(0, 2))} /></label>}
+          <button className="btn" disabled={off} onClick={() => give('saved a PDF of', async () => [await pdf(labels!.map((l) => l.canvas), name)])}><Download /> Save PDF</button>
+          <button className="btn" disabled={off} onClick={() => give('saved a PNG of', () => Promise.all(labels!.map((l) => png(l.canvas, `Dorna label ${l.bin.code}`))))}><Download /> Save PNG</button>
         </div>
-        <button className="btn primary big" disabled={!chosen.length} onClick={() => print()}><Printer /> Print</button>
+        <p className="muted">For 2⅛ × 1 in labels. In the print window, set scale to 100% and margins to none.</p>
         <a className="btn" href="#/new"><Plus /> Add another item</a>
-        <p className="muted">In the print window, set scale to 100% and margins to none.</p>
       </section>
-      <section className={'preview' + (size.page ? '' : ' roll')} aria-label="Preview">{sheets}</section>
-      {createPortal(<div id="print">{sheets}</div>, document.body)}
-    </div>
-  )
-}
-
-function Label({ bin, kind, h, text, place }: { bin: Bin; kind: 'barcode' | 'qr'; h: number; text: string; place: string }) {
-  const svg = useMemo(() => {
-    // Stretched to fill the space it's given: the bars stay crisp at any size.
-    const svg = drawingSVG()
-    const out = kind === 'qr' ? qrcode<string>({ bcid: 'qrcode', text: `${PUBLIC_URL}#/${binPath(bin.code)}` }, svg) : code128<string>({ bcid: 'code128', text: bin.code, height: 12 }, svg)
-    return 'data:image/svg+xml,' + encodeURIComponent(kind === 'qr' ? out : out.replace('<svg ', '<svg preserveAspectRatio="none" '))
-  }, [bin.code, kind])
-  return (
-    <div className={`label ${kind}`} style={{ fontSize: `${Math.min(h, 2) * 0.13}in` }}>
-      <img src={svg} alt={bin.code} />
-      <div>
-        <b>{bin.code}</b>
-        {text && <span className="what">{text}</span>}
-        {place && <span className="place">{place}</span>}
-      </div>
+      <section className="preview" aria-label="Preview">
+        {labels?.length ? labels.map((l) => <img key={l.bin.id} src={l.src} alt={`Label for ${l.bin.code}: ${what(l.bin) || 'empty bin'}`} />) : <p className="muted">{ready && !chosen.length ? 'No bins picked.' : 'Drawing…'}</p>}
+      </section>
+      {createPortal(<div id="print">{labels?.map((l) => <img key={l.bin.id} src={l.src} alt="" />)}</div>, document.body)}
     </div>
   )
 }

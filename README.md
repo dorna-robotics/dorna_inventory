@@ -5,8 +5,8 @@ https://inventory.developmenttest.online, and stays in sync between them.
 
 - **Scan:** point a phone at a bin's label (or type its code, or use a USB scanner) to see everything in the bin. Change counts with − / + or by typing, request more, add items, or take the bin off the shelf.
 - **Inventory:** search with recommendations, and filter by need to order, on order or off shelf. Items show count, shelf and row, bin, buying links, notes and, under "Who changed this", their history.
-- **Ordering:** an item is flagged by itself when its count reaches its order point, or when someone taps **Request more**. Then **Mark ordered**, then **It arrived**.
-- **Labels:** Inventory → **Bins and labels**. Barcodes or QR codes, on Avery 5160 / 5163 sheets or a label printer. Print blank bins in bulk, stick them on, and scan each one to fill it in.
+- **Ordering:** an item is flagged by itself when its count reaches its order point, or when someone taps **Request more**. Then **Mark ordered**, then **Refilled**, which asks for the new count on counted items.
+- **Labels:** Inventory → **Bins and labels**. One size, 2⅛ × 1 in, with a big QR code: print it, or save it as a PDF or PNG. Print blank bins in bulk, stick them on, and scan each one to fill it in.
 - **Shelves:** a shelf is any name plus a number of rows. Every bin goes on a shelf and a row, picked from a list. Inventory → **Shelves** shows it all laid out the way it is in the room.
 - **Names stay consistent:** type any name and the one in our style is suggested below it (`M5 x 8mm SH`; SH socket head, BH button head, FH flat head), along with anything that looks like a duplicate. The rules are in `src/lib/names.ts` and work offline; Claude improves on them when there's a key.
 - **Ask AI:** a chat that answers from the inventory and its history. It can change counts, request more or mark things ordered, but only after someone taps Approve.

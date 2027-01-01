@@ -2,13 +2,20 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { checkCode, cleanCode, cloudBackend, useCloud } from './cloud'
 import { countChange, entry, personId, uid } from './core'
 import { localBackend } from './local'
-import type { Backend, Bin, Item, Kind, LogEntry, Op, Person, Shelf, Spot } from './types'
+import type { Backend, Bin, Item, Kind, Link, LogEntry, Op, Person, Shelf, Spot } from './types'
 
 /** Nothing is loaded until this device has a team code. */
 const noBackend: Backend = { synced: true, subscribe: () => () => undefined, commit: async () => undefined, createBins: async () => [], history: () => () => undefined, readHistory: async () => [], aiKey: () => () => undefined, saveAiKey: async () => undefined }
 const local = useCloud ? null : localBackend()
 
 const fullItem = (i: Partial<Item> & { id: string }): Item => ({ name: '?', binId: '', tracked: false, qty: 0, min: null, links: [], notes: '', request: null, ordered: null, deleted: false, created: 0, ...i })
+const quote = (s: string): string => (s ? `“${s.length > 250 ? s.slice(0, 250) + '…' : s}”` : 'none')
+const linksSaid = (a: Link[], b: Link[]): string => {
+  const at = (l: Link) => `${l.label ? l.label + ' ' : ''}${l.url}`.slice(0, 150)
+  const gone = a.filter((x) => !b.some((y) => at(x) === at(y))).map(at)
+  const more = b.filter((x) => !a.some((y) => at(x) === at(y))).map(at)
+  return `links (${[more.length && `added ${more.slice(0, 2).join(', ')}${more.length > 2 ? ` and ${more.length - 2} more` : ''}`, gone.length && `removed ${gone.slice(0, 2).join(', ')}${gone.length > 2 ? ` and ${gone.length - 2} more` : ''}`].filter(Boolean).join('; ') || 'reordered'})`
+}
 const fullBin = (b: Partial<Bin> & { id: string }, shelves: Map<string, Shelf>): Bin => {
   const s = shelves.get(b.shelf ?? '')
   return { code: b.id, name: '', shelf: '', row: 0, off: null, deleted: false, created: 0, ...b, location: s ? spotName(s, b.row ?? 0) : (b.location ?? '') }
@@ -18,12 +25,15 @@ export const spotName = (s: Shelf, row: number): string => `${s.name}, row ${row
 export type ItemEdit = Pick<Item, 'name' | 'binId' | 'tracked' | 'qty' | 'min' | 'links' | 'notes'>
 
 interface Actions {
-  adjust(i: Item, delta: number): void
+  /** `via` is added to the history line, e.g. when Ask AI did it. */
+  adjust(i: Item, delta: number, via?: string): void
   count(i: Item, n: number): void
-  request(i: Item, note: string): void
+  request(i: Item, note: string, via?: string): void
   cancelRequest(i: Item): void
-  order(i: Item): void
-  arrived(i: Item, n: number): void
+  order(i: Item, via?: string): void
+  /** `added` is how many went in, `count` what's there now (they can differ if the old count was off). */
+  refilled(i: Item, added: number, count: number): void
+  noteLabels(bs: Bin[], how: string): void
   addItem(v: ItemEdit): string
   editItem(i: Item, v: ItemEdit): void
   setItemDeleted(i: Item, deleted: boolean): void
@@ -123,21 +133,27 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const where = (s: Spot) => (shelvesNow.current.get(s.shelf) ? spotName(shelvesNow.current.get(s.shelf)!, s.row) : 'no spot')
     const cleared = { request: null, ordered: null }
     const a: Actions = {
-      adjust(i, d) {
+      adjust(i, d, via = '') {
         if (!d) return
         const { text, kind, clearOrder } = countChange(i, i.qty + d, 'adjust')
         // Added on the server, so two people adjusting at once both count.
-        item(i, clearOrder ? cleared : {}, text, kind, d)
+        item(i, clearOrder ? cleared : {}, text + via, kind, d)
       },
       count(i, n) {
         if (n === i.qty) return
         const { text, kind, clearOrder } = countChange(i, n, 'count')
         item(i, { qty: n, ...(clearOrder ? cleared : {}) }, text, kind, undefined, n - i.qty)
       },
-      request: (i, note) => item(i, { request: note ? { ...now(), note } : now(), ordered: null }, note ? `requested more: ${note}` : 'requested more', 'request'),
+      request: (i, note, via = '') => item(i, { request: note ? { ...now(), note } : now(), ordered: null }, (note ? `requested more: ${note}` : 'requested more') + via, 'request'),
       cancelRequest: (i) => item(i, cleared, i.ordered ? 'cancelled the order' : 'cancelled the request', 'cancel'),
-      order: (i) => item(i, { ordered: now() }, 'marked it ordered', 'order'),
-      arrived: (i, n) => item(i, cleared, n ? `received ${n} (${i.qty} → ${i.qty + n})` : 'marked it arrived', 'arrive', n),
+      order: (i, via = '') => item(i, { ordered: now() }, 'marked it ordered' + via, 'order'),
+      refilled(i, added, count) {
+        if (!i.tracked) return item(i, cleared, 'refilled it', 'arrive')
+        const fixed = count !== i.qty + added ? `. Corrected the count to ${count}` : ''
+        // Still short after a refill: the order is finished, and the low flag stays by itself.
+        item(i, cleared, `refilled it with ${added} (${i.qty} → ${count})${fixed}`, 'arrive', count - i.qty, added)
+      },
+      noteLabels: (bs, how) => bs.length && commit([], [entry(me, bs.length === 1 ? `${how} the label` : `${how} ${bs.length} labels: ${bs.map((b) => b.code).join(', ').slice(0, 1200)}`, 'bin', bs.length === 1 ? { bin: bs[0] } : { name: 'Labels' })]),
       addItem(v) {
         const i: Item = { id: uid(), ...v, request: null, ordered: null, deleted: false, created: Date.now() }
         const { id, ...set } = i
@@ -151,7 +167,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         for (const k of Object.keys(labels) as (keyof ItemEdit)[]) {
           if (JSON.stringify(v[k]) === JSON.stringify(i[k])) continue
           set[k] = v[k]
-          said.push(k === 'name' ? `name (was ${i.name})` : k === 'binId' ? `bin (${decodeURIComponent(i.binId)} → ${decodeURIComponent(v.binId)})` : k === 'min' ? `order point (${i.min ?? 'none'} → ${v.min ?? 'none'})` : k === 'qty' ? `count (${i.qty} → ${v.qty})` : k === 'tracked' ? (v.tracked ? 'turned counting on' : 'turned counting off') : labels[k])
+          said.push(k === 'name' ? `name (was ${i.name})` : k === 'binId' ? `bin (${decodeURIComponent(i.binId)} → ${decodeURIComponent(v.binId)})` : k === 'min' ? `order point (${i.min ?? 'none'} → ${v.min ?? 'none'})` : k === 'qty' ? `count (${i.qty} → ${v.qty})` : k === 'tracked' ? (v.tracked ? 'turned counting on' : 'turned counting off') : k === 'notes' ? `notes (${quote(i.notes)} → ${quote(v.notes)})` : k === 'links' ? linksSaid(i.links, v.links) : labels[k])
         }
         if (said.length) commit([{ table: 'items', id: i.id, set }], [entry(me, `edited ${said.join(', ')}`, 'edit', { item: { ...i, ...v } })])
       },
@@ -180,7 +196,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (said.length) commit([{ table: 'shelves', id: s.id, set: { name, rows } }], [entry(me, said.join(' and '), 'edit', { name })])
       },
       deleteShelf: (s) => commit([{ table: 'shelves', id: s.id, set: { deleted: true } }], [entry(me, 'deleted this shelf', 'edit', { name: s.name })]),
-      saveAiKey: (key) => backend.saveAiKey(key),
+      async saveAiKey(key) {
+        await backend.saveAiKey(key)
+        commit([], [entry(me, 'changed the Ask AI key', 'edit', { name: 'Ask AI' })])
+      },
       setOff: (b, off) => commit([{ table: 'bins', id: b.id, set: { off: off ? now() : null } }], [entry(me, off ? 'took the bin off the shelf' : 'put the bin back on the shelf', off ? 'off' : 'on', { bin: b })]),
       deleteBin: (b) => commit([{ table: 'bins', id: b.id, set: { deleted: true } }], [entry(me, 'deleted the bin', 'bin', { bin: b })]),
       createBins: (want, v) => backend.createBins(want, v, (made) => entry(me, made.length === 1 ? 'made this bin' : `made ${made.length} bins, ${made[0].code} to ${made[made.length - 1].code}`, 'bin', { bin: made[0] }))
@@ -192,14 +211,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const n = cleanName(name)
     localStorage.setItem('dorna-name', n)
     saveMe(n)
-    if (n) void backend.commit([{ table: 'people', id: personId(n), set: { name: n } }], []).catch(() => undefined)
-  }, [backend])
+    if (n) void backend.commit([{ table: 'people', id: personId(n), set: { name: n } }], n === me ? [] : [entry(n, me ? `took over a device from ${me}` : 'started using the app on a device', 'edit', { name: 'People' })]).catch(() => undefined)
+  }, [backend, me])
   const join = useCallback(async (name: string, typed: string) => {
     const c = cleanCode(typed)
     const n = await checkCode(c, cleanName(name))
     localStorage.setItem('dorna-code', c)
     localStorage.setItem('dorna-name', n)
-    void cloudBackend(c).commit([{ table: 'people', id: personId(n), set: { name: n } }], []).catch(() => undefined)
+    void cloudBackend(c).commit([{ table: 'people', id: personId(n), set: { name: n } }], [entry(n, 'started using the app on a device', 'edit', { name: 'People' })]).catch(() => undefined)
     saveMe(n)
     setCode(c)
   }, [])

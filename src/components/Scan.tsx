@@ -144,7 +144,7 @@ export function BinPage({ code }: { code: string }) {
         <a className={'btn' + (inside.length ? '' : ' primary')} href={`#/new?bin=${encodeURIComponent(bin.id)}`}><Plus /> Add an item to this bin</a>
         <button className="btn" onClick={() => setOff(bin, !bin.off)}>{bin.off ? 'Put back on shelf' : 'Take off shelf'}</button>
         <a className="btn" href={`#/labels?bins=${encodeURIComponent(bin.id)}`}><Printer /> Print label</a>
-        {!inside.length && <button className="btn quiet" onClick={() => setDeleting(true)}>Delete bin</button>}
+        {!inside.length && <button className="btn danger" onClick={() => setDeleting(true)}>Delete bin</button>}
       </div>
       <History where={{ binId: bin.id }} names />
       {editing && <BinEdit bin={bin} onClose={() => setEditing(false)} />}

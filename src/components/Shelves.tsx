@@ -61,7 +61,7 @@ export function ShelfEdit({ shelf, onClose, onDone }: { shelf?: Shelf; onClose()
         <label className="field">Number of rows<input inputMode="numeric" value={rows} onChange={(e) => setRows(e.target.value.replace(/\D/g, '').slice(0, 3))} placeholder="5" /></label>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="row end">
-          {shelf && !on.length && <button type="button" className="btn quiet" onClick={() => setDeleting(true)}>Delete</button>}
+          {shelf && !on.length && <button type="button" className="btn danger" onClick={() => setDeleting(true)}>Delete</button>}
           <button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary">{shelf ? 'Save' : 'Add shelf'}</button>
         </div>
       </form>

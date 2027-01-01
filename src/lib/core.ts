@@ -159,7 +159,7 @@ export const entry = (by: string, text: string, kind: Kind, about: { item?: Pick
   itemId: about.item?.id ?? '',
   binId: about.bin?.id ?? about.item?.binId ?? '',
   name: about.name ?? about.item?.name ?? (about.bin ? about.bin.name || about.bin.code : ''),
-  text,
+  text: text.slice(0, 1480), // the most the database takes, so a long note can't block a change
   kind,
   n
 })
