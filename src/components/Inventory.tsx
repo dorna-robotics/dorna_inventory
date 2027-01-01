@@ -23,7 +23,7 @@ export function Inventory({ openId }: { openId?: string }) {
     off: live.filter((i) => bins.get(i.binId)?.off).length,
     deleted: items.length - live.length
   }
-  const chips: [Filter, string][] = [['all', 'All'], ['order', 'Need to order'], ['ordered', 'On order'], ['off', 'Off shelf'], ['deleted', 'Deleted']]
+  const chips: [Filter, string][] = [['all', 'All'], ['order', 'Need to order'], ['ordered', 'On order'], ['off', 'Off shelf']]
   const list = listItems(items, bins, filter, q)
   const smart = useSmartSearch(filter === 'all' ? q : '', list)
   const selected = items.find((i) => i.id === openId)
@@ -54,7 +54,7 @@ export function Inventory({ openId }: { openId?: string }) {
           <a className="btn primary" href="#/new"><Plus /> Add item</a>
         </div>
         <div className="chips" role="group" aria-label="Filter">
-          {chips.filter(([f]) => f !== 'deleted' || n.deleted || filter === f).map(([f, label]) => (
+          {chips.map(([f, label]) => (
             <button key={f} aria-pressed={filter === f} className={f === 'order' && n.order ? 'alert' : ''} onClick={() => set({ filter: f })}>{label} <span>{n[f]}</span></button>
           ))}
         </div>
@@ -69,6 +69,8 @@ export function Inventory({ openId }: { openId?: string }) {
         )}
         {smart.thinking && <p className="thinking" role="status"><Sparkles /> Looking for other names…</p>}
         {smart.more.length > 0 && <><h2 className="also"><Sparkles /> {list.length ? 'You might also mean' : 'You might mean'}</h2><ul className="rows">{smart.more.map(row)}</ul></>}
+        {/* Out of the way at the bottom: only needed to get something back. */}
+        {ready && (filter === 'deleted' ? <button className="olddeleted" onClick={() => set({ filter: 'all' })}>Hide deleted items</button> : filter === 'all' && !q.trim() && n.deleted > 0 && <button className="olddeleted" onClick={() => set({ filter: 'deleted' })}>Deleted items ({n.deleted})</button>)}
       </section>
       {openId && (
         <section className="detail" key={openId}>
@@ -116,7 +118,7 @@ function ItemDetail({ item }: { item: Item }) {
         {!item.deleted && <button className="btn danger" onClick={() => setDeleting(true)}>Delete</button>}
       </div>
       <History where={{ itemId: item.id, shelf: bin && { binId: bin.id, since: item.created } }} />
-      {deleting && <Confirm title={`Delete ${item.name}?`} text="It moves to the Deleted filter, where anyone can restore it." ok="Delete" onOk={() => { setItemDeleted(item, true); toast('Deleted.'); go('inventory') }} onClose={() => setDeleting(false)} />}
+      {deleting && <Confirm title={`Delete ${item.name}?`} text="If it’s a mistake, anyone can restore it from Deleted items at the bottom of the list." ok="Delete" onOk={() => { setItemDeleted(item, true); toast('Deleted.'); go('inventory') }} onClose={() => setDeleting(false)} />}
     </>
   )
 }
