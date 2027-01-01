@@ -95,6 +95,7 @@ function ItemDetail({ item }: { item: Item }) {
       <div className="tags"><StatusTag item={item} /><OffTag bin={bin} /></div>
       {item.request && <p className="notice"><b>{item.request.by}</b> asked for more {ago(item.request.at)}{item.request.note ? `: ${item.request.note}` : '.'}</p>}
       {item.ordered && <p className="notice"><b>{item.ordered.by}</b> ordered it {ago(item.ordered.at)}.</p>}
+      {bin?.off && <p className="notice"><b>{bin.off.by}</b> took the bin off the shelf {ago(bin.off.at)}.</p>}
       <dl>
         <div><dt>Count</dt><dd>{item.tracked ? <Stepper item={item} /> : 'Not counted'}</dd></div>
         {item.tracked && <div><dt>Flag to order at</dt><dd>{item.min === null ? 'Only when it runs out' : `${item.min} or fewer`}</dd></div>}

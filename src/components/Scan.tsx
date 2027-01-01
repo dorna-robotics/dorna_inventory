@@ -1,6 +1,6 @@
 import { ArrowRight, Camera as CameraIcon, ChevronRight, Flashlight, MapPin, Pencil, Plus, Printer, ScanLine } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { binIdOf, readCode } from '../lib/core'
+import { ago, binIdOf, readCode } from '../lib/core'
 import { binPath, go } from '../lib/route'
 import type { Camera } from '../lib/scanner'
 import { useStore } from '../lib/store'
@@ -125,7 +125,7 @@ export function BinPage({ code }: { code: string }) {
         </div>
         {scanNext}
       </header>
-      {bin.off && <p className="notice"><b>Off the shelf.</b> {bin.off.by} took it.</p>}
+      {bin.off && <p className="notice"><b>{bin.off.by}</b> took this bin off the shelf {ago(bin.off.at)}.</p>}
       <ul className="cards">
         {inside.map((i) => (
           <li key={i.id} className="card">
