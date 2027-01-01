@@ -42,8 +42,8 @@ export function NameField({ value, onChange, item, autoFocus }: { value: string;
   const typed = value.trim()
   const real = typed.length >= 3 && typed !== item?.name
   const { answer, thinking } = useAi(typed, real && !!aiKey && online, 600, (t, signal) => aiName(aiKey, t, others, signal))
-  // The built-in rules answer at once; Claude's answer replaces it a moment later, put through the same rules so the style never drifts.
-  const suggestion = !real ? '' : houseName(answer?.name || typed).name
+  // The built-in rules answer at once; Claude, which knows what parts are really called, replaces that a moment later.
+  const suggestion = !real ? '' : answer?.name.replace(/\s+/g, ' ') || houseName(typed).name
   const same = useMemo(() => (real ? [...new Map([...lookalikes(typed, others), ...(answer?.same ?? [])].map((i) => [i.id, i])).values()].slice(0, 5) : []), [real, typed, others, answer])
   return (
     <div className="field namefield">

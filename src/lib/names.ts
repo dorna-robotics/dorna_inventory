@@ -1,8 +1,8 @@
 // The house style for item names, worked out without AI so it's instant, free and works offline.
-//   Screws:          M5 x 8mm SH   (SH socket head, BH button head, FH flat head)
+//   Screws:          M5 x 8mm SH   (SH socket, BH button, FH flat, PH pan, HH hex, TH truss, RH round head)
 //   Everything else: Every Word Capitalized, with units and acronyms as they should be
 
-export type Head = 'SH' | 'BH' | 'FH'
+export type Head = 'SH' | 'BH' | 'FH' | 'PH' | 'HH' | 'TH' | 'RH'
 export interface Spec {
   size: string
   length: string
@@ -27,11 +27,15 @@ const fixTypos = (s: string): string => s.replace(/[a-z]{5,}/gi, (w) => (VOCAB.i
 const HEADS: [Head, RegExp][] = [
   ['BH', /\b(button[\s-]*head|button|bhcs|bhs|bh)\b/i],
   ['FH', /\b(flat[\s-]*head|flat|counter[\s-]?sunk|csk|fhcs|fhs|fh)\b/i],
+  ['PH', /\b(pan[\s-]*head|pan|phms|ph)\b/i],
+  ['TH', /\b(truss[\s-]*head|truss|th)\b/i],
+  ['RH', /\b(round[\s-]*head|rh)\b/i],
+  ['HH', /\b(hex(?:agon)?[\s-]*head|hex[\s-]*bolt|hhcs|hh)\b/i],
   ['SH', /\b(socket[\s-]*head|socket|cap[\s-]*head|allen|shcs|shs|sh)\b/i]
 ]
 const FASTENER = /\b(screws?|bolts?|fasteners?|shcs|bhcs|fhcs)\b/i
 const SET = /\b(?:socket\s+)?(?:set|grub)[\s-]*screws?\b/i
-const FILLER = /\b(button|flat|counter[\s-]?sunk|csk|socket|cap|allen|hex|head|headed|flathead|shcs|bhcs|fhcs|shs|bhs|fhs|sh|bh|fh|machine|screws?|bolts?|fasteners?)\b/gi
+const FILLER = /\b(pan|phms|truss|round|hexagon|hhcs|ph|th|rh|hh|button|flat|counter[\s-]?sunk|csk|socket|cap|allen|hex|head|headed|flathead|shcs|bhcs|fhcs|shs|bhs|fhs|sh|bh|fh|machine|screws?|bolts?|fasteners?)\b/gi
 
 const tidy = (n: string): string => (n.includes('.') ? n.replace(/\.?0+$/, '') : n)
 
@@ -100,7 +104,7 @@ export function houseName(raw: string): Named {
   return { name: [`${spec.size} x ${spec.length}`, spec.head || (set ? 'Set Screw' : fastener ? 'Screw' : ''), extra].filter(Boolean).join(' '), spec }
 }
 
-const HEAD_WORDS: Record<Head, string> = { SH: 'sh socket head cap allen shcs', BH: 'bh button head bhcs', FH: 'fh flat head flathead countersunk fhcs' }
+const HEAD_WORDS: Record<Head, string> = { SH: 'sh socket head cap allen shcs', BH: 'bh button head bhcs', FH: 'fh flat head flathead countersunk fhcs', PH: 'ph pan head', HH: 'hh hex head hexagon hhcs', TH: 'th truss head', RH: 'rh round head' }
 
 /** What an item can be found by: its name plus the other things people call it. */
 export function searchText(name: string): string {
@@ -124,7 +128,7 @@ export function searchQuery(q: string): string {
 }
 
 /** Sizes and head types have to match exactly: M3 is not M30, and 2mm is not 12mm. */
-export const isExact = (w: string): boolean => /^m\d|^\d+(\.\d+)?(mm|in)$|^(sh|bh|fh)$/.test(w)
+export const isExact = (w: string): boolean => /^m\d|^\d+(\.\d+)?(mm|in)$|^(sh|bh|fh|ph|hh|th|rh)$/.test(w)
 
 const stem = (w: string): string => (w.length > 3 ? w.replace(/s$/, '') : w)
 const parts = (s: string): string[] => s.toLowerCase().split(/[^a-z0-9.]+/).filter(Boolean).map(stem)

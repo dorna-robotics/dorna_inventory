@@ -31,11 +31,12 @@ export async function checkKey(key: string): Promise<void> {
 }
 
 export const STYLE = `House style for item names:
-- Screws and bolts: "M5 x 8mm SH". Size, " x ", length in mm, then the head: SH for socket head (also called cap head, allen or SHCS), BH for button head, FH for flat head or countersunk. Leave out words like screw, bolt, fastener and head. Set screws: "M3 x 5mm Set Screw". Inch sizes: "1/4-20 x 1/2in SH". Put material or finish at the end when given: "M3 x 12mm SH Stainless".
-- If the head type wasn't given, don't guess one: "M3 x 12mm Screw".
-- Everything else: Every Word Capitalized, with acronyms and units written properly (USB-C, NEMA 17, 24V, mm). Correct spelling mistakes.
-- When similar items exist, follow their wording and word order exactly.
-- Keep every detail that was typed (size, color, material, part number) and never add details that weren't.`
+- Use the industry-standard name: what the part is called in a McMaster-Carr, Digi-Key, Festo or lab-supply catalog. People type slang, descriptions, brand names and misspellings. Work out what the part is and give its proper name, even when none of the typed words survive. "plastic zip strips" is "Cable Tie", "push in air hose connector 6mm" is "6mm Push-to-Connect Fitting".
+- Use the standard trade abbreviations for that kind of part when people in the trade write them that way, and the standard way of writing its sizes (thread, OD x ID, gauge, pitch, voltage).
+- Screws and bolts: "M5 x 8mm SH". Size, " x ", length in mm, then the head as its abbreviation: SH socket head (also called cap head, allen or SHCS), BH button head, FH flat head or countersunk, PH pan head, HH hex head, TH truss head, RH round head, CH cheese head, and so on for any other head. Leave out words like screw, bolt, fastener and head. Then the drive if it was given and isn't the usual one for that head (Phillips, Torx), then material or finish: "M3 x 12mm SH Stainless". Set screws: "M3 x 5mm Set Screw". Inch sizes: "1/4-20 x 1/2in SH".
+- Everything else: Every Word Capitalized, with acronyms and units written properly (USB-C, NEMA 17, 24V, mm). Main size first, then the name of the part, then color, material or anything else. Singular, no commas: "6mm Pneumatic Tubing Blue", "M3 Heat-Set Insert", "8in Cable Tie Black".
+- When the inventory already has the same kind of part, follow that item's wording, word order and singular or plural exactly, so they line up.
+- Keep every fact that was typed (size, color, material, part number). Never add a size, material or type that wasn't typed and doesn't follow from it. If the head type of a screw wasn't given, write "M3 x 12mm Screw". If you can't tell what the part is, just tidy up what was typed.`
 
 const numbered = (items: Item[]): Item[] => items.filter((i) => !i.deleted).sort((a, b) => a.created - b.created || a.id.localeCompare(b.id))
 
@@ -66,13 +67,13 @@ const pick = (list: Item[], numbers: number[]): Item[] => [...new Set(numbers)].
 export async function aiName(key: string, typed: string, items: Item[], signal: AbortSignal): Promise<{ name: string; same: Item[] }> {
   const { out, list } = await ask<{ name: string; same: number[] }>(
     key,
-    `You name parts for a robotics company's inventory. Someone is typing the name of an item to add. Give the name it should have, and the numbers of existing items that are most likely the very same part under this or another name (usually none; a different size, length or head type is a different part).\n\n${STYLE}`,
+    `You name parts for a robotics company's inventory. Someone is typing the name of an item to add. Give the name it should have, which is often not the words they used, and the numbers of existing items that are most likely the very same part under this or another name (usually none; a different size, length or head type is a different part).\n\n${STYLE}`,
     items,
     `Typed: ${typed}`,
     { name: { type: 'string' }, same: { type: 'array', items: { type: 'integer' } } },
     signal
   )
-  return { name: out.name.trim().slice(0, 200), same: pick(list, out.same).slice(0, 5) }
+  return { name: out.name.replace(/[µμ]/g, 'u').trim().slice(0, 200), same: pick(list, out.same).slice(0, 5) }
 }
 
 /** Items someone might mean when the ordinary search comes up short. */
