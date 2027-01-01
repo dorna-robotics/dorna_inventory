@@ -1,11 +1,11 @@
-import { ArrowLeft, CloudOff, Package, RefreshCw, ScanLine, Sparkles } from 'lucide-react'
+import { ArrowLeft, CloudOff, History, LayoutList, Package, RefreshCw, ScanLine, Sparkles, Tags } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { AllChanges, Inventory, ItemForm } from './components/Inventory'
 import { BinPage, Scan } from './components/Scan'
 import { Shelves } from './components/Shelves'
 import { Dialog } from './components/ui'
 import { needsOrder } from './lib/core'
-import { back, useRoute } from './lib/route'
+import { back, go, useRoute } from './lib/route'
 import { cleanName, useStore } from './lib/store'
 import { installUpdate, useUpdateReady } from './lib/updates'
 
@@ -13,6 +13,9 @@ declare const __VERSION__: string
 const Bins = lazy(() => import('./components/Labels').then((m) => ({ default: m.Bins })))
 const Chat = lazy(() => import('./components/Chat').then((m) => ({ default: m.Chat })))
 const Labels = lazy(() => import('./components/Labels').then((m) => ({ default: m.Labels })))
+
+// The parts of Inventory, side by side on one page.
+const PARTS = [['inventory', 'Items', Package], ['shelves', 'Shelves', LayoutList], ['bins', 'Bins', Tags], ['history', 'Changes', History]] as const
 
 export default function App() {
   const { me, joined, items, synced, online, ready, problem } = useStore()
@@ -28,7 +31,8 @@ export default function App() {
   const toOrder = items.filter((i) => !i.deleted && needsOrder(i)).length
   const item = items.find((i) => i.id === r.arg)
   // Where Back goes when there's no earlier page.
-  const parent = ({ bin: 'scan', labels: 'bins', scan: '', inventory: '' } as Record<string, string>)[r.page] ?? 'inventory'
+  const parent = ({ bin: 'scan', labels: 'bins', scan: '', inventory: '', shelves: '', bins: '', history: '' } as Record<string, string>)[r.page] ?? 'inventory'
+  const part = r.page === 'item' ? 'inventory' : r.page
   const loading = <p className="page muted">Loading…</p>
   return (
     <div className={'app' + (chat ? ' chatting' : '')}>
@@ -49,6 +53,12 @@ export default function App() {
         {!synced && <p className="testmode"><b>Test mode.</b> Changes stay on this device.</p>}
         {problem && <p className="testmode" role="alert"><b>Can’t reach the shared inventory</b> ({problem}). Changes made now are kept on this device and sent when it’s back.</p>}
         {parent && <div className={`backbar on-${r.page}`}><button className="btn" onClick={() => back(parent)}><ArrowLeft /> Back</button></div>}
+        {PARTS.some(([p]) => p === part) && (
+          <nav className={`parts on-${r.page}`} aria-label="Inventory">
+            {/* Switching doesn't add to Back: it's all one page. */}
+            {PARTS.map(([p, label, Icon]) => <a key={p} href={`#/${p}`} aria-current={p === part ? 'page' : undefined} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(p, true) }}><Icon /> {label}</a>)}
+          </nav>
+        )}
         <Suspense fallback={loading}>
           {r.page === 'scan' ? <Scan />
             : r.page === 'bin' ? <BinPage key={r.arg} code={r.arg} />

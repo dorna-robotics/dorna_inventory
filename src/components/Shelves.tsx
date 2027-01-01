@@ -83,7 +83,7 @@ export function Shelves() {
   )
   return (
     <div className="page narrow">
-      <div className="titlerow"><h1>Shelves</h1><button className="btn primary" onClick={() => setEdit('new')}><Plus /> New shelf</button></div>
+      <div className="titlerow"><h1 className="sr">Shelves</h1><button className="btn primary" onClick={() => setEdit('new')}><Plus /> New shelf</button></div>
       {!ready ? <p className="muted">Loading…</p> : !all.length && <p className="muted">Add your shelves once, with how many rows each has. Then every bin gets a shelf and a row.</p>}
       {all.map((s) => {
         const on = [...bins.values()].filter((b) => !b.deleted && b.shelf === s.id).sort(byCode)

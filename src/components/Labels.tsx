@@ -24,7 +24,7 @@ export function Bins() {
   const print = (ids: string[]) => go('labels?bins=' + ids.map(encodeURIComponent).join(','))
   return (
     <div className="page narrow">
-      <h1>Bins and labels</h1>
+      <h1 className="sr">Bins</h1>
       <form className="make" onSubmit={async (e) => {
         e.preventDefault()
         setBusy(true)

@@ -1,4 +1,4 @@
-import { ExternalLink, History as HistoryIcon, LayoutList, MapPin, Plus, Printer, Search, Sparkles, Tags, X } from 'lucide-react'
+import { ExternalLink, MapPin, Plus, Printer, Search, Sparkles, X } from 'lucide-react'
 import { useState } from 'react'
 import { ago, cleanUrl, linkLabel, listItems, needsOrder, suggest, type Filter } from '../lib/core'
 import { back, binPath, go } from '../lib/route'
@@ -58,7 +58,6 @@ export function Inventory({ openId }: { openId?: string }) {
             <button key={f} aria-pressed={filter === f} className={f === 'order' && n.order ? 'alert' : ''} onClick={() => set({ filter: f })}>{label} <span>{n[f]}</span></button>
           ))}
         </div>
-        <div className="sublinks"><a href="#/shelves"><LayoutList /> Shelves</a><a href="#/bins"><Tags /> Bins and labels</a><a href="#/history"><HistoryIcon /> All changes</a></div>
         {!ready ? <p className="muted">Loading…</p> : !items.length ? (
           <div className="blank"><img src="icons/bin.svg" alt="" /><h1>Nothing here yet</h1><p>Add your first item, or print a sheet of bin labels first and fill the bins as you go.</p><div className="row"><a className="btn primary" href="#/new"><Plus /> Add item</a><a className="btn" href="#/bins"><Printer /> Print bin labels</a></div></div>
         ) : !list.length && smart.thinking ? null : !list.length && smart.more.length ? null : !list.length ? (
@@ -226,7 +225,7 @@ export function AllChanges() {
   const [shown, setShown] = useState(0)
   return (
     <div className="page narrow">
-      <h1>All changes</h1>
+      <h1 className="sr">Changes</h1>
       <HistoryList where={{}} limit={limit} names onShown={setShown} />
       {shown >= limit && <button className="btn" onClick={() => setLimit(limit + 200)}>Show older</button>}
     </div>
