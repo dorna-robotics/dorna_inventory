@@ -48,7 +48,7 @@ export interface Bin {
   name: string
   shelf: string
   row: number
-  /** In words, like "Electrical, row 2". Worked out from the shelf, so renaming a shelf updates every bin. */
+  /** In words, like "Electrical, Row 2". Worked out from the shelf, so renaming a shelf updates every bin. */
   location: string
   off: Mark | null
   deleted: boolean

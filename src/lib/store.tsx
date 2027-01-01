@@ -20,7 +20,7 @@ const fullBin = (b: Partial<Bin> & { id: string }, shelves: Map<string, Shelf>):
   const s = shelves.get(b.shelf ?? '')
   return { code: b.id, name: '', shelf: '', row: 0, off: null, deleted: false, created: 0, ...b, location: s ? spotName(s, b.row ?? 0) : (b.location ?? '') }
 }
-export const spotName = (s: Shelf, row: number): string => `${s.name}, row ${row}`
+export const spotName = (s: Shelf, row: number): string => `${s.name}, Row ${row}`
 
 export type ItemEdit = Pick<Item, 'name' | 'binId' | 'tracked' | 'qty' | 'min' | 'links' | 'notes'>
 
